@@ -6,6 +6,13 @@ DXF → ściany 3D w skali 1:1 → USDZ (iPhone) albo GLB (Android). Działa bez
 - `npm test` uruchamia testy. `DXF_DIR=/ścieżka npm test` sprawdza dodatkowo folder z widokami drzwi (wysokość 1,9–2,6 m).
 - `"dist/AR Architekt.app/Contents/MacOS/ARArchitekt" --selftest in.dxf out.usdz zrzut.png` sprawdza gotową aplikację bez klikania.
 
+## Kod QR
+„Pokaż kod QR” udostępnia model z tego Maca w sieci lokalnej (`macos/ShareServer.swift`). Telefon otwiera stronę z przyciskiem „Zobacz w pokoju” (AR Quick Look, skala zablokowana na 1:1). Na Androidzie strona daje plik GLB do pobrania.
+- Telefon i Mac muszą być w tej samej sieci, a aplikacja otwarta. Sieci dla gości często blokują połączenia między urządzeniami.
+- Każdy kod ma losowy adres; działa 20 ostatnich, do zamknięcia aplikacji. Połączenie to zwykłe HTTP, bez szyfrowania.
+- Dostępne tylko w aplikacji na Maca, nie w `index.html`.
+- Test: dopisz do `--selftest` liczbę sekund, przez które serwer ma działać.
+
 ## Role warstw
 - **Ściany**: zamknięte obrysy do 0,8 m grubości stają się pełną ścianą, grubsze i niedomknięte są podnoszone jako cienkie ścianki.
 - **Pełna bryła**: zamknięty obrys zawsze jest wypełniony (np. mebel).

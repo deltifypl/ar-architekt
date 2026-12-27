@@ -8,6 +8,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
     var web: WKWebView!
     var ready = false
     var pending: URL?
+    let server = ShareServer()
 
     func applicationDidFinishLaunching(_ n: Notification) {
         let conf = WKWebViewConfiguration()
@@ -56,6 +57,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
             if let u = pending { pending = nil; send(u) }
             return
         }
+        if action == "share" { return share(b) }
         guard let raw = b["name"] as? String, let s = b["data"] as? String, let data = Data(base64Encoded: s) else { return }
         let name = raw.replacingOccurrences(of: "/", with: "-")
         if action == "airdrop" {
@@ -73,26 +75,42 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
         }
     }
 
+    /// Udostępnia model w sieci lokalnej i oddaje stronie adres z kodem QR.
+    private func share(_ b: [String: Any], done: ((String) -> Void)? = nil) {
+        func bytes(_ k: String) -> Data? { (b[k] as? String).flatMap { Data(base64Encoded: $0) } }
+        guard let name = b["name"] as? String, let dims = b["dims"] as? String,
+              let usdz = bytes("usdz"), let glb = bytes("glb"), let poster = bytes("poster") else { return }
+        server.share(.init(name: name, dims: dims, usdz: usdz, glb: glb, poster: poster)) { r in
+            var out = ["url": "", "qr": "", "error": ""]
+            switch r {
+            case .success(let u): out["url"] = u.absoluteString; out["qr"] = ShareServer.qrPNG(u.absoluteString)?.base64EncodedString() ?? ""
+            case .failure(let e): out["error"] = e.localizedDescription
+            }
+            self.web.callAsyncJavaScript("window.onShared(r)", arguments: ["r": out], in: nil, in: .page) { _ in done?(out["url"]!) }
+        }
+    }
+
     /// ARArchitekt --selftest wejscie.dxf wyjscie.usdz zrzut.png — cały tor bez klikania.
     private func selfTest() {
         let a = CommandLine.arguments
-        guard a.count == 5, let dxf = try? Data(contentsOf: URL(fileURLWithPath: a[2])) else { print("Brak pliku"); exit(2) }
+        guard a.count >= 5, let dxf = try? Data(contentsOf: URL(fileURLWithPath: a[2])) else { print("Brak pliku"); exit(2) }
         let js = """
         window.openDxfBase64(name, data);
         const u = new Uint8Array(await window.exportBytes('usdz'));
         let s = ''; for (let i = 0; i < u.length; i += 32768) s += String.fromCharCode(...u.subarray(i, i + 32768));
-        return [document.getElementById('dims').textContent, btoa(s)];
+        const urls = []; for (let k = 0; qr && k < 2; k++) { await window.shareQR(); await new Promise(r => { const t = setInterval(() => { if (document.getElementById('qrUrl').textContent) { clearInterval(t); r(); } }, 50); }); urls.push(document.getElementById('qrUrl').textContent); }
+        return [document.getElementById('dims').textContent, btoa(s), urls.join(' ')];
         """
-        web.callAsyncJavaScript(js, arguments: ["name": (a[2] as NSString).lastPathComponent, "data": dxf.base64EncodedString()], in: nil, in: .page) { r in
+        web.callAsyncJavaScript(js, arguments: ["name": (a[2] as NSString).lastPathComponent, "data": dxf.base64EncodedString(), "qr": a.count > 5], in: nil, in: .page) { r in
             guard case .success(let v) = r, let out = v as? [String], let d = Data(base64Encoded: out[1]) else { print("BŁĄD", r); exit(1) }
-            print(out[0], d.count, "B")
+            print(out[0], d.count, "B", out[2]); fflush(stdout)
             try? d.write(to: URL(fileURLWithPath: a[3]))
             DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
                 self.web.takeSnapshot(with: nil) { img, e in
                     if let t = img?.tiffRepresentation, let png = NSBitmapImageRep(data: t)?.representation(using: .png, properties: [:]) {
                         try? png.write(to: URL(fileURLWithPath: a[4]))
                     } else { print("zrzut:", e as Any) }
-                    exit(0)
+                    DispatchQueue.main.asyncAfter(deadline: .now() + (a.count > 5 ? Double(a[5]) ?? 0 : 0)) { exit(0) }
                 }
             }
         }

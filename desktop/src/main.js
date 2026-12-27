@@ -86,7 +86,7 @@ function refresh() {
     };
     li.append(n, sel); return li;
   }));
-  for (const id of ['usdz', 'glb', 'airdrop']) $(id).disabled = !has;
+  for (const id of ['usdz', 'glb', 'airdrop', 'qr']) $(id).disabled = !has;
   draw();
 }
 
@@ -222,7 +222,36 @@ async function save(kind, action = 'save') {
   btn.disabled = false;
 }
 
+// ---------- kod QR (tylko aplikacja na Maca: ona udostępnia model w Wi-Fi)
+const b64 = (buf) => { const u = new Uint8Array(buf); let s = ''; for (let i = 0; i < u.length; i += 32768) s += String.fromCharCode(...u.subarray(i, i + 32768)); return btoa(s); };
+function poster() {
+  const size = renderer.getSize(new THREE.Vector2()), ratio = renderer.getPixelRatio(), asp = camera.aspect, pos = camera.position.clone(), tgt = orbit.target.clone(), zoom = [camera.near, camera.far];
+  renderer.setPixelRatio(1); renderer.setSize(900, 900, false); camera.aspect = 1; camera.updateProjectionMatrix(); fit();
+  grid.visible = false; renderer.render(scene, camera);
+  const png = $('c3d').toDataURL('image/png').split(',')[1];
+  grid.visible = true; renderer.setPixelRatio(ratio); renderer.setSize(size.x, size.y, false);
+  camera.aspect = asp; camera.position.copy(pos); orbit.target.copy(tgt); [camera.near, camera.far] = zoom; camera.updateProjectionMatrix(); orbit.update(); draw();
+  return png;
+}
+async function shareQR() {
+  $('qrWait').hidden = false; $('qrOk').hidden = true; $('qrUrl').textContent = '';
+  if (!$('qrBox').open) $('qrBox').showModal();
+  try {
+    const cam = S.cam, usdz = await exportBytes('usdz'), glb = await exportBytes('glb'), png = poster();
+    S.cam = cam;
+    native.postMessage({ action: 'share', name: S.name, dims: $('dims').textContent, usdz: b64(usdz), glb: b64(glb), poster: png });
+  } catch (e) { console.error(e); window.onShared({ error: 'Nie udało się przygotować modelu. Ukryj część warstw i spróbuj ponownie.' }); }
+}
+window.shareQR = shareQR;
+window.onShared = (r) => {
+  if (r.error || !r.qr) { $('qrBox').close(); toast(r.error || 'Nie udało się utworzyć kodu QR.'); return; }
+  $('qrImg').src = `data:image/png;base64,${r.qr}`; $('qrName').textContent = `${S.name}, ${$('dims').textContent}`; $('qrUrl').textContent = r.url;
+  $('qrWait').hidden = true; $('qrOk').hidden = false;
+};
+
 // ---------- zdarzenia
+$('qr').onclick = shareQR; $('qr').hidden = !native; $('qrClose').onclick = () => $('qrBox').close();
+if (!native) $('usdz').classList.add('main');
 $('open').onclick = $('open2').onclick = () => $('file').click();
 $('file').onchange = (e) => { openFile(e.target.files[0]); e.target.value = ''; };
 $('sample').onclick = () => load('Przykładowe mieszkanie.dxf', sampleDxf());

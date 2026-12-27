@@ -18,6 +18,7 @@ cat > "$APP/Contents/Info.plist" <<'PL'
 <key>CFBundleShortVersionString</key><string>0.1</string>
 <key>CFBundleDevelopmentRegion</key><string>pl</string>
 <key>LSMinimumSystemVersion</key><string>14.0</string>
+<key>NSLocalNetworkUsageDescription</key><string>Telefon pobiera model z tego Maca przez Wi-Fi po zeskanowaniu kodu QR.</string>
 <key>NSHighResolutionCapable</key><true/>
 <key>CFBundleDocumentTypes</key><array><dict>
 <key>CFBundleTypeName</key><string>Rysunek DXF</string>
@@ -27,6 +28,6 @@ cat > "$APP/Contents/Info.plist" <<'PL'
 </dict></array>
 </dict></plist>
 PL
-swiftc -O -target "$(uname -m)-apple-macos14.0" macos/main.swift -o "$APP/Contents/MacOS/ARArchitekt"
+swiftc -O -target "$(uname -m)-apple-macos14.0" macos/main.swift macos/ShareServer.swift -o "$APP/Contents/MacOS/ARArchitekt"
 codesign --force --sign - "$APP"
 echo "Gotowe: $PWD/$APP"

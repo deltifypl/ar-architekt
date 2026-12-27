@@ -49,6 +49,11 @@ canvas { position:absolute; inset:0; width:100%; height:100%; display:block; tou
 #empty { position:absolute; inset:24px; border:2px dashed var(--line); border-radius:14px; display:grid; place-content:center; justify-items:center; text-align:center; gap:14px; padding:24px; }
 #empty strong { font-size:22px; } #empty p { max-width:46ch; }
 body.drag #empty, body.drag main { outline:3px solid var(--acc); outline-offset:-6px; border-color:transparent; }
+dialog { border:1px solid var(--line); border-radius:16px; background:var(--panel); color:var(--ink); padding:24px; width:380px; text-align:center; }
+dialog::backdrop { background:rgb(0 0 0 / .55); }
+dialog h2 { font-size:18px; margin:0 0 14px; } dialog p { margin-top:10px; } dialog > button { margin-top:18px; width:100%; }
+#qrImg { width:100%; display:block; background:#fff; border-radius:10px; padding:10px; image-rendering:pixelated; }
+#qrUrl { overflow-wrap:anywhere; user-select:text; }
 #toast { position:absolute; left:50%; bottom:20px; transform:translateX(-50%); background:var(--ink); color:var(--bg); padding:10px 16px; border-radius:9px; max-width:min(90%,560px); }
 </style>
 </head>
@@ -71,10 +76,18 @@ body.drag #empty, body.drag main { outline:3px solid var(--acc); outline-offset:
     </div>
   </div>
   <footer>
-    <button class="main" id="usdz" disabled>Zapisz na iPhone (USDZ)</button>
+    <button class="main" id="qr" disabled hidden>Pokaż kod QR</button>
+    <button id="usdz" disabled>Zapisz na iPhone (USDZ)</button>
     <div class="row"><button id="airdrop" disabled hidden>Wyślij AirDropem</button><button id="glb" disabled>Android (GLB)</button></div>
   </footer>
 </aside>
+<dialog id="qrBox" aria-labelledby="qrTitle">
+  <h2 id="qrTitle">Zeskanuj aparatem telefonu</h2>
+  <p id="qrWait">Przygotowuję model…</p>
+  <div id="qrOk" hidden><img id="qrImg" alt="Kod QR z adresem modelu"><p id="qrName" class="file"></p><p class="mute" id="qrUrl"></p>
+  <p class="mute">Telefon i ten Mac muszą być w tej samej sieci Wi-Fi. Kod działa, dopóki aplikacja jest otwarta.</p></div>
+  <button id="qrClose">Zamknij</button>
+</dialog>
 <main>
   <canvas id="c2d" hidden></canvas><canvas id="c3d" hidden></canvas>
   <div class="bar" id="bar" hidden>
