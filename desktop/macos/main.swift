@@ -1,0 +1,129 @@
+import AppKit
+import WebKit
+import UniformTypeIdentifiers
+
+/// Okno z aplikacją (jeden plik HTML w zasobach) + zapis plików, AirDrop i otwieranie DXF z Findera.
+final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKUIDelegate, WKNavigationDelegate {
+    var window: NSWindow!
+    var web: WKWebView!
+    var ready = false
+    var pending: URL?
+
+    func applicationDidFinishLaunching(_ n: Notification) {
+        let conf = WKWebViewConfiguration()
+        conf.userContentController.add(self, name: "save")
+        web = WKWebView(frame: .zero, configuration: conf)
+        web.uiDelegate = self
+        web.navigationDelegate = self
+        window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1240, height: 800),
+                          styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
+        window.title = "AR Architekt"
+        window.minSize = NSSize(width: 860, height: 560)
+        window.contentView = web
+        window.center()
+        window.setFrameAutosaveName("main")
+        window.makeKeyAndOrderFront(nil)
+        let html = Bundle.main.url(forResource: "index", withExtension: "html")!
+        web.loadFileURL(html, allowingReadAccessTo: html.deletingLastPathComponent())
+        NSApp.activate(ignoringOtherApps: true)
+    }
+
+    func applicationShouldTerminateAfterLastWindowClosed(_ s: NSApplication) -> Bool { true }
+
+    func application(_ app: NSApplication, open urls: [URL]) {
+        guard let u = urls.first else { return }
+        if ready { send(u) } else { pending = u }
+    }
+
+    private func send(_ url: URL) {
+        guard let data = try? Data(contentsOf: url) else { return }
+        web.callAsyncJavaScript("window.openDxfBase64(name, data)",
+                                arguments: ["name": url.lastPathComponent, "data": data.base64EncodedString()],
+                                in: nil, in: .page, completionHandler: nil)
+    }
+
+    @objc func openDocument(_ sender: Any?) {
+        let p = NSOpenPanel()
+        p.allowedContentTypes = [UTType(filenameExtension: "dxf")].compactMap { $0 }
+        p.beginSheetModal(for: window) { r in if r == .OK, let u = p.url { self.send(u) } }
+    }
+
+    func userContentController(_ c: WKUserContentController, didReceive m: WKScriptMessage) {
+        guard let b = m.body as? [String: Any], let action = b["action"] as? String else { return }
+        if action == "ready" {
+            ready = true
+            if CommandLine.arguments.dropFirst().first == "--selftest" { return selfTest() }
+            if let u = pending { pending = nil; send(u) }
+            return
+        }
+        guard let raw = b["name"] as? String, let s = b["data"] as? String, let data = Data(base64Encoded: s) else { return }
+        let name = raw.replacingOccurrences(of: "/", with: "-")
+        if action == "airdrop" {
+            let url = FileManager.default.temporaryDirectory.appendingPathComponent(name)
+            do { try data.write(to: url) } catch { return fail(error) }
+            if let s = NSSharingService(named: .sendViaAirDrop), s.canPerform(withItems: [url]) { s.perform(withItems: [url]) }
+            else { fail(NSError(domain: "AR", code: 1, userInfo: [NSLocalizedDescriptionKey: "AirDrop jest niedostępny. Włącz Wi-Fi i Bluetooth albo zapisz plik."])) }
+            return
+        }
+        let p = NSSavePanel()
+        p.nameFieldStringValue = name
+        p.beginSheetModal(for: window) { r in
+            guard r == .OK, let u = p.url else { return }
+            do { try data.write(to: u); NSWorkspace.shared.activateFileViewerSelecting([u]) } catch { self.fail(error) }
+        }
+    }
+
+    /// ARArchitekt --selftest wejscie.dxf wyjscie.usdz zrzut.png — cały tor bez klikania.
+    private func selfTest() {
+        let a = CommandLine.arguments
+        guard a.count == 5, let dxf = try? Data(contentsOf: URL(fileURLWithPath: a[2])) else { print("Brak pliku"); exit(2) }
+        let js = """
+        window.openDxfBase64(name, data);
+        const u = new Uint8Array(await window.exportBytes('usdz'));
+        let s = ''; for (let i = 0; i < u.length; i += 32768) s += String.fromCharCode(...u.subarray(i, i + 32768));
+        return [document.getElementById('dims').textContent, btoa(s)];
+        """
+        web.callAsyncJavaScript(js, arguments: ["name": (a[2] as NSString).lastPathComponent, "data": dxf.base64EncodedString()], in: nil, in: .page) { r in
+            guard case .success(let v) = r, let out = v as? [String], let d = Data(base64Encoded: out[1]) else { print("BŁĄD", r); exit(1) }
+            print(out[0], d.count, "B")
+            try? d.write(to: URL(fileURLWithPath: a[3]))
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
+                self.web.takeSnapshot(with: nil) { img, e in
+                    if let t = img?.tiffRepresentation, let png = NSBitmapImageRep(data: t)?.representation(using: .png, properties: [:]) {
+                        try? png.write(to: URL(fileURLWithPath: a[4]))
+                    } else { print("zrzut:", e as Any) }
+                    exit(0)
+                }
+            }
+        }
+    }
+
+    private func fail(_ e: Error) { NSAlert(error: e).beginSheetModal(for: window) }
+
+    func webView(_ w: WKWebView, runOpenPanelWith p: WKOpenPanelParameters, initiatedByFrame f: WKFrameInfo, completionHandler done: @escaping ([URL]?) -> Void) {
+        let o = NSOpenPanel()
+        o.allowedContentTypes = [UTType(filenameExtension: "dxf")].compactMap { $0 }
+        o.beginSheetModal(for: window) { done($0 == .OK ? o.urls : nil) }
+    }
+
+    // Aplikacja nie potrzebuje internetu: tylko własny plik.
+    func webView(_ w: WKWebView, decidePolicyFor a: WKNavigationAction, decisionHandler d: @escaping (WKNavigationActionPolicy) -> Void) {
+        d(a.request.url?.isFileURL == true ? .allow : .cancel)
+    }
+}
+
+let app = NSApplication.shared
+let delegate = AppDelegate()
+app.delegate = delegate
+app.setActivationPolicy(.regular)
+let bar = NSMenu()
+func menu(_ title: String, _ items: [(String, Selector, String)]) {
+    let m = NSMenu(title: title)
+    for i in items { m.addItem(withTitle: i.0, action: i.1, keyEquivalent: i.2) }
+    let top = NSMenuItem(); top.submenu = m; bar.addItem(top)
+}
+menu("AR Architekt", [("Ukryj", #selector(NSApplication.hide(_:)), "h"), ("Zakończ AR Architekt", #selector(NSApplication.terminate(_:)), "q")])
+menu("Plik", [("Otwórz DXF…", #selector(AppDelegate.openDocument(_:)), "o"), ("Zamknij", #selector(NSWindow.performClose(_:)), "w")])
+menu("Edycja", [("Wytnij", #selector(NSText.cut(_:)), "x"), ("Kopiuj", #selector(NSText.copy(_:)), "c"), ("Wklej", #selector(NSText.paste(_:)), "v"), ("Zaznacz wszystko", #selector(NSText.selectAll(_:)), "a")])
+app.mainMenu = bar
+app.run()
