@@ -3,6 +3,9 @@ import WebKit
 import UniformTypeIdentifiers
 
 /// Okno z aplikacją (jeden plik HTML w zasobach) + zapis plików, AirDrop i otwieranie DXF z Findera.
+/// Test działa w tle, bez okna i ikony w Docku.
+let selfTesting = CommandLine.arguments.dropFirst().first == "--selftest"
+
 final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKUIDelegate, WKNavigationDelegate {
     var window: NSWindow!
     var web: WKWebView!
@@ -23,10 +26,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
         window.contentView = web
         window.center()
         window.setFrameAutosaveName("main")
-        window.makeKeyAndOrderFront(nil)
+        if !selfTesting { window.makeKeyAndOrderFront(nil) }
         let html = Bundle.main.url(forResource: "index", withExtension: "html")!
         web.loadFileURL(html, allowingReadAccessTo: html.deletingLastPathComponent())
-        NSApp.activate(ignoringOtherApps: true)
+        if !selfTesting { NSApp.activate(ignoringOtherApps: true) }
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ s: NSApplication) -> Bool { true }
@@ -133,7 +136,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
 let app = NSApplication.shared
 let delegate = AppDelegate()
 app.delegate = delegate
-app.setActivationPolicy(.regular)
+app.setActivationPolicy(selfTesting ? .prohibited : .regular)
 let bar = NSMenu()
 func menu(_ title: String, _ items: [(String, Selector, String)]) {
     let m = NSMenu(title: title)
