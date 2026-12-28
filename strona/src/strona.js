@@ -14,7 +14,7 @@ const front = new THREE.DirectionalLight('#fff', .95); front.position.set(-3, 5,
 const sun = new THREE.DirectionalLight('#fff3d8', 5.2); sun.castShadow = true; sun.shadow.mapSize.set(4096, 4096); sun.shadow.bias = -.0004; sun.shadow.normalBias = .012; sun.shadow.radius = 3; sc.add(sun, sun.target);
 const mat = (c) => new THREE.MeshStandardMaterial({ color: c, roughness: .92 }), zolty = mat('#f7b90a'), biel = mat('#f7f4ec');
 const floor = new THREE.Mesh(new THREE.PlaneGeometry(120, 120), mat('#9a978f')); floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true; sc.add(floor);
-let pokoj, d, C = [], stoi = false;
+let pokoj, d, C = [];
 const ciecie = new THREE.Plane(new THREE.Vector3(0, -1, 0), 99); // drzwi widać tylko poniżej tej wysokości
 function sciana(w, h) {
   if (pokoj) { sc.remove(pokoj); pokoj.children.forEach((m) => m.geometry.dispose()); }
@@ -53,35 +53,31 @@ function ujecia() {
 }
 
 // ---------- cztery rogi: ramka rysuje się od rogu do rogu, potem drzwi wyrastają od podłogi razem z cieniem
-const btn = $('od-nowa'), powiedz = $('pow'), linie = [...document.querySelectorAll('#ramka line')]; let t = [], zazn = new Set(), wzrost = 0, ruch = 0;
-function pokaz() {
-  rogi.forEach((b, i) => { b.classList.toggle('ok', zazn.has(i)); b.disabled = stoi; });
-  linie.forEach((l, i) => l.classList.toggle('jest', zazn.has(i) && zazn.has((i + 1) % 4)));
-  btn.textContent = stoi ? 'Zdejmij drzwi i zaznacz rogi' : `Zaznacz rogi otworu: ${zazn.size} z 4`;
+const linie = [...document.querySelectorAll('#ramka line')]; let t = [], wzrost = 0, ruch = 0;
+/** Zaznacza pierwsze n rogów. */
+function rog(n) {
+  rogi.forEach((b, i) => b.classList.toggle('ok', i < n));
+  linie.forEach((l, i) => l.classList.toggle('jest', n === 4 || i < n - 1));
 }
-const stop = () => { t.forEach(clearTimeout); t = []; };
 /** Wysuwa drzwi do części wysokości `cel` (0 lub 1). */
 function wysun(cel, czas) {
   cancelAnimationFrame(ruch); const od = wzrost, t0 = performance.now(); $('ramka').classList.toggle('znika', cel === 1);
-  if (calm || !r) { wzrost = cel; if (r) draw(); return; }
+  if (!czas || !r) { wzrost = cel; if (r) draw(); return; }
   const krok = (n) => { const x = Math.min(1, Math.max(0, (n - t0) / czas)); wzrost = od + (cel - od) * (x * x * (3 - 2 * x)); draw(); if (x < 1) ruch = requestAnimationFrame(krok); };
   ruch = requestAnimationFrame(krok);
 }
-function zaznacz(i) {
-  zazn.add(i); stoi = zazn.size === 4; pokaz();
-  if (stoi) { powiedz.textContent = 'Drzwi stoją w otworze.'; t.push(setTimeout(() => wysun(1, 3200), calm ? 0 : 900)); }
+function sam() {
+  t.forEach(clearTimeout); t = []; rog(0); wysun(0, 0);
+  if (calm) { rog(4); wysun(1, 0); return; }
+  for (let n = 1; n <= 4; n++) t.push(setTimeout(() => rog(n), 900 + (n - 1) * 950));
+  t.push(setTimeout(() => wysun(1, 3200), 900 + 3 * 950 + 900));
 }
-function zdejmij(czas) { stop(); zazn = new Set(); stoi = false; pokaz(); wysun(0, czas); }
-function sam() { zdejmij(1); [0, 1, 2, 3].forEach((i) => calm ? zaznacz(i) : t.push(setTimeout(() => zaznacz(i), 900 + i * 950))); }
-rogi.forEach((b, i) => { b.onclick = () => { if (t.length && !stoi) { stop(); } zaznacz(i); }; });
-btn.onclick = () => { zdejmij(1400); rogi[0].focus({ preventScroll: true }); };
 
 // ---------- drzwi: przykładowe albo z pliku gościa
-function postaw(n, wlasne) {
+function postaw(n) {
   if (d) { sc.remove(d.model); d.model.children.forEach((m) => { m.geometry.dispose(); m.material.dispose(); }); }
   d = n; d.model.position.z = -.07; d.model.children.forEach((m) => { m.castShadow = !m.userData.glass; m.receiveShadow = !m.userData.glass; m.material.clippingPlanes = [ciecie]; m.material.clipShadows = true; }); sc.add(d.model);
   sciana(d.w, d.h); slonce(); $('rys').innerHTML = rysunek(d, true);
-  $('nazwa').textContent = `${wlasne ? d.nazwa + ', ' : ''}${pl(d.w)} × ${pl(d.h)} m`;
   if (r) ujecia();
 }
 const blad = $('blad');
@@ -90,8 +86,8 @@ async function wczytaj(f) {
   try {
     if (f.size > 25e6) throw new Komunikat('Plik ma ponad 25 MB. Zapisz w nim same drzwi, bez reszty projektu.');
     const n = czytaj(f.name, new Uint8Array(await f.arrayBuffer()));
-    postaw(n, true); scrollTo({ top: 0, behavior: calm ? 'auto' : 'smooth' }); sam();
-    powiedz.textContent = `Wczytano ${n.nazwa}, ${pl(n.w)} na ${pl(n.h)} metra.`;
+    postaw(n); scrollTo({ top: 0, behavior: calm ? 'auto' : 'smooth' }); sam();
+    $('pow').textContent = `Wczytano ${n.nazwa}, ${pl(n.w)} na ${pl(n.h)} metra.`;
     if (!n.pewna) { blad.textContent = 'Plik nie podaje jednostki, więc odgadliśmy ją z rozmiaru. Sprawdź wymiar.'; blad.hidden = false; }
     document.querySelectorAll('.wgraj span').forEach((e) => { e.textContent = 'Wgraj inny rysunek'; });
   } catch (e) { if (!(e instanceof Komunikat)) console.error(e); blad.textContent = e instanceof Komunikat ? e.message : 'Nie udało się postawić tych drzwi. Spróbuj z innym plikiem.'; blad.hidden = false; scrollTo({ top: 0 }); }
