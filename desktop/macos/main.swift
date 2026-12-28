@@ -22,6 +22,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
         window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1240, height: 800),
                           styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
         window.title = "AR Architekt"
+        window.isReleasedWhenClosed = false
         window.minSize = NSSize(width: 860, height: 560)
         window.contentView = web
         window.center()
@@ -32,7 +33,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
         if !selfTesting { NSApp.activate(ignoringOtherApps: true); server.warmUp() }
     }
 
-    func applicationShouldTerminateAfterLastWindowClosed(_ s: NSApplication) -> Bool { true }
+    // Zamknięcie okna nie może wyłączyć kodu, który klient ma właśnie na telefonie. Kończy dopiero ⌘Q.
+    func applicationShouldTerminateAfterLastWindowClosed(_ s: NSApplication) -> Bool { false }
+    func applicationShouldHandleReopen(_ s: NSApplication, hasVisibleWindows v: Bool) -> Bool { if !v { window.makeKeyAndOrderFront(nil) }; return true }
+    private var awake: NSObjectProtocol?
 
     func application(_ app: NSApplication, open urls: [URL]) {
         guard let u = urls.first else { return }
@@ -86,7 +90,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
         server.share(.init(name: name, dims: dims, usdz: usdz, glb: glb, poster: poster, front: bytes("front"))) { r in
             var out = ["url": "", "qr": "", "error": ""]
             switch r {
-            case .success(let u): out["url"] = u.absoluteString; out["qr"] = ShareServer.qrPNG(u.absoluteString)?.base64EncodedString() ?? ""
+            case .success(let u):
+                // uśpiony Mac nie odpowie telefonowi (ekran może zgasnąć)
+                if self.awake == nil { self.awake = ProcessInfo.processInfo.beginActivity(options: [.userInitiated, .idleSystemSleepDisabled], reason: "Udostępnianie modelu przez kod QR") }
+                out["url"] = u.absoluteString; out["qr"] = ShareServer.qrPNG(u.absoluteString)?.base64EncodedString() ?? ""
             case .failure(let e): out["error"] = e.localizedDescription
             }
             self.web.callAsyncJavaScript("window.onShared(r)", arguments: ["r": out], in: nil, in: .page) { _ in done?(out["url"]!) }

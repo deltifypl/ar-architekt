@@ -245,8 +245,8 @@ window.onShared = (r) => {
   if (r.error || !r.qr) { $('qrBox').close(); toast(r.error || 'Nie udało się utworzyć kodu QR.'); return; }
   $('qrImg').src = `data:image/png;base64,${r.qr}`; $('qrName').textContent = `${S.name}, ${$('dims').textContent}`; $('qrUrl').textContent = r.url;
   $('qrInfo').textContent = r.url.startsWith('https:')
-    ? 'Link działa też poza Twoim Wi-Fi, dopóki aplikacja jest otwarta. Model zobaczy każdy, kto go dostanie.'
-    : 'Publiczny adres jest chwilowo niedostępny, więc telefon musi być w tym samym Wi-Fi, a ustawianie na żywo jest wyłączone. Spróbuj ponownie za kilka minut.';
+    ? 'Link działa też poza Twoim Wi-Fi, dopóki aplikacja działa (możesz zamknąć okno, ale nie kończ jej przez ⌘Q). Model zobaczy każdy, kto go dostanie.'
+    : 'Publiczny adres jest chwilowo niedostępny, więc telefon musi być w tym samym Wi-Fi, a przycisk „Ustaw w otworze na żywo” jest ukryty. Spróbuj ponownie później albo przez inne łącze, np. hotspot z telefonu.';
   $('qrWait').hidden = true; $('qrOk').hidden = false;
 };
 

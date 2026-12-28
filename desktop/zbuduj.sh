@@ -4,11 +4,14 @@ set -euo pipefail
 cd "$(dirname "$0")"
 [ -d node_modules/@8thwall/engine-binary ] || npm ci --no-fund --no-audit
 npm run -s build
-APP="dist/AR Architekt.app"
+OUT="dist/AR Architekt.app"
+# składamy obok i podmieniamy całość: macOS ubija działającą aplikację, której pliki zmieniono w miejscu
+rm -rf dist/nowa && mkdir -p dist/nowa
+APP="dist/nowa/AR Architekt.app"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp dist/index.html "$APP/Contents/Resources/index.html"
 cp macos/telefon.html "$APP/Contents/Resources/telefon.html"
-rm -rf "$APP/Contents/Resources/xr" "$APP/Contents/Resources/ar.html" && mkdir "$APP/Contents/Resources/xr"
+mkdir "$APP/Contents/Resources/xr"
 for f in ar.html xr/xr.js xr/xr-slam.js xr/LICENSE; do gzip -9nc "dist/$f" > "$APP/Contents/Resources/$f.gz"; done
 cat > "$APP/Contents/Info.plist" <<'PL'
 <?xml version="1.0" encoding="UTF-8"?>
@@ -49,4 +52,5 @@ fi
 codesign --verify --strict -R '=anchor apple generic and certificate leaf[subject.OU] = "68WVV388M8"' node_modules/.cloudflared/cloudflared
 cp node_modules/.cloudflared/cloudflared "$APP/Contents/Resources/cloudflared"
 codesign --force --sign - "$APP"
-echo "Gotowe: $PWD/$APP"
+rm -rf "$OUT" && mv "$APP" "$OUT" && rmdir dist/nowa
+echo "Gotowe: $PWD/$OUT"

@@ -65,7 +65,7 @@ final class Tunnel {
             self.end()
             if limited { self.limitedAt = Date() // Cloudflare ogranicza nowe tunele: oddaj adres lokalny i spokojnie próbuj w tle
                 self.finish(nil)
-                self.queue.asyncAfter(deadline: .now() + 90) { if self.process == nil { self.start(port) } }
+                self.queue.asyncAfter(deadline: .now() + 600) { if self.process == nil { self.start(port) } }
                 return
             }
             if had { return } // następny kod QR otworzy nowy tunel
