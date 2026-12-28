@@ -7,8 +7,8 @@ struct LoadedModel {
     let size: SIMD3<Float>
 }
 
-/// Tworzy encję modelu z punktem obrotu na środku podstawy (lekcja z Format Steel:
-/// inaczej obiekt „lata” nad podłogą albo wisi w powietrzu).
+/// Tworzy encję modelu z punktem obrotu na środku podstawy:
+/// inaczej obiekt „lata” nad podłogą albo wisi w powietrzu.
 @MainActor
 enum ModelFactory {
     static func make(_ item: ModelItem, scale: Float) throws -> LoadedModel {
