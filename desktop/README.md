@@ -25,6 +25,11 @@ W „Widoku z przodu” zamknięte obrysy wszystkich warstw tworzą jedno drzewo
 - Warstwa o nazwie ze „szyba”, „szkło” lub „światło” jest w całości szybą, a pozostałe linie to listwy.
 - Czarna stal i przezroczyste szkło, gdy nazwa warstwy lub pliku wskazuje na drzwi. Pozostałe rysunki są w neutralnych kolorach.
 
+## Wstawianie w otwór na zdjęciu
+Strona z kodu QR (`macos/telefon.html`) dla widoków z przodu ma przycisk „Wstaw w otwór na zdjęciu”: zdjęcie, cztery rogi palcem i drzwi wpasowane w perspektywie. Działa w przeglądarce, bez instalacji. Zdjęcie nie opuszcza telefonu.
+- Drzwi są rozciągane do wskazanych rogów, więc zdjęcie nie sprawdza, czy wymiar pasuje.
+- To płaski obraz drzwi od przodu: przy zdjęciu z dużego kąta nie widać grubości ramy.
+
 ## Ograniczenia
 - Wspólna wysokość dla wszystkich ścian; otwory drzwiowe są do samej góry, bez nadproży. Okna trzeba mieć na rzucie jako przerwy.
 - Obsługiwane: LINE, LWPOLYLINE, POLYLINE, ARC, CIRCLE, ELLIPSE, SPLINE, INSERT, SOLID, 3DFACE i siatki. Opisy, wymiary i kreskowanie są pomijane.

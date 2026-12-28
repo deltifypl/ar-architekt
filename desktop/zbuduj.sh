@@ -7,6 +7,7 @@ npm run -s build
 APP="dist/AR Architekt.app"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp dist/index.html "$APP/Contents/Resources/index.html"
+cp macos/telefon.html "$APP/Contents/Resources/telefon.html"
 cat > "$APP/Contents/Info.plist" <<'PL'
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">

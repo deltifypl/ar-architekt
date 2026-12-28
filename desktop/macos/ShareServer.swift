@@ -6,7 +6,7 @@ import AppKit
 /// Mały serwer HTTP w sieci lokalnej: każdy pokazany model ma własny losowy adres (pamięta 20 ostatnich).
 /// Działa tylko, gdy aplikacja jest otwarta. Bez poprawnego tokenu zawsze odpowiada 404.
 final class ShareServer {
-    struct Model { let name, dims: String; let usdz, glb, poster: Data }
+    struct Model { let name, dims: String; let usdz, glb, poster: Data; let front: Data? }
     struct Failure: LocalizedError { let errorDescription: String? }
 
     private let queue = DispatchQueue(label: "pl.ararchitekt.share")
@@ -20,13 +20,16 @@ final class ShareServer {
             guard let ip = Self.lanAddress() else {
                 return finish(.failure(Failure(errorDescription: "Mac nie jest połączony z Wi-Fi ani siecią kablową.")))
             }
+            guard let html = Self.page(m) else { return finish(.failure(Failure(errorDescription: "Brakuje pliku aplikacji. Zainstaluj ją ponownie."))) }
             let token = (0..<18).map { _ in String(format: "%02x", UInt8.random(in: 0...255)) }.joined()
-            self.shares.append((token, [
-                "": ("text/html; charset=utf-8", Data(Self.page(m).utf8), nil),
+            var files: [String: (type: String, data: Data, download: String?)] = [
+                "": ("text/html; charset=utf-8", Data(html.utf8), nil),
                 "model.usdz": ("model/vnd.usdz+zip", m.usdz, nil),
                 "model.glb": ("model/gltf-binary", m.glb, "model.glb"),
                 "podglad.png": ("image/png", m.poster, nil),
-            ]))
+            ]
+            if let f = m.front { files["przod.png"] = ("image/png", f, nil) }
+            self.shares.append((token, files))
             if self.shares.count > 20 { self.shares.removeFirst() }
             let url = { (port: NWEndpoint.Port) in URL(string: "http://\(ip):\(port.rawValue)/\(token)/")! }
             if let l = self.listener, let p = l.port { return finish(.success(url(p))) }
@@ -103,29 +106,13 @@ final class ShareServer {
         return NSBitmapImageRep(ciImage: img).representation(using: .png, properties: [:])
     }
 
-    private static func page(_ m: Model) -> String {
+    private static func page(_ m: Model) -> String? {
         func esc(_ s: String) -> String {
             s.replacingOccurrences(of: "&", with: "&amp;").replacingOccurrences(of: "<", with: "&lt;").replacingOccurrences(of: "\"", with: "&quot;")
         }
-        // allowsContentScaling=0 blokuje skalę 1:1 w AR Quick Look
-        return """
-        <!DOCTYPE html><html lang="pl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-        <meta name="robots" content="noindex"><title>\(esc(m.name))</title><style>
-        :root{color-scheme:light}*{box-sizing:border-box}[hidden]{display:none!important}
-        body{margin:0;min-height:100dvh;background:#e3e7e4;color:#1d2528;font:17px/1.45 -apple-system,system-ui,sans-serif;display:flex;flex-direction:column;padding:max(20px,env(safe-area-inset-top)) 20px max(20px,env(safe-area-inset-bottom))}
-        h1{font-size:24px;line-height:1.2;margin:0;overflow-wrap:anywhere}p{margin:6px 0 0;color:#4d5a5f}
-        #ar{flex:1;display:grid;place-items:center;min-height:200px;margin:12px 0}#ar img{width:100%;max-height:55dvh;object-fit:contain}
-        .b{display:block;width:100%;padding:16px;border:0;border-radius:12px;background:#0b6b63;color:#fff;font:600 18px -apple-system,system-ui,sans-serif;text-align:center;text-decoration:none}
-        ol{margin:16px 0 0;padding-left:22px;color:#4d5a5f;font-size:15px}
-        </style></head><body><h1>\(esc(m.name))</h1><p>\(esc(m.dims)), skala 1:1</p>
-        <a id="ar" rel="ar" href="model.usdz#allowsContentScaling=0"><img src="podglad.png" alt="Podgląd modelu"></a>
-        <button class="b" id="go">Zobacz w pokoju</button><a class="b" id="glb" href="model.glb" hidden>Pobierz model (GLB)</a>
-        <ol id="tip"><li>Wyceluj telefon w podłogę i porusz nim powoli.</li><li>Przesuń model jednym palcem, obróć dwoma.</li></ol>
-        <p id="android" hidden>Na Androidzie pobierz model i otwórz go w przeglądarce plików 3D.</p>
-        <script>
-        const a=document.getElementById('ar');document.getElementById('go').onclick=()=>a.click();
-        if(/android/i.test(navigator.userAgent)){for(const i of['go','tip'])document.getElementById(i).hidden=true;for(const i of['glb','android'])document.getElementById(i).hidden=false;a.removeAttribute('href');}
-        </script></body></html>
-        """
+        guard let u = Bundle.main.url(forResource: "telefon", withExtension: "html"), let t = try? String(contentsOf: u, encoding: .utf8) else { return nil }
+        // nazwa na końcu, żeby jej treść nie była już podmieniana
+        return t.replacingOccurrences(of: "{{PRZOD}}", with: m.front == nil ? "hidden" : "")
+            .replacingOccurrences(of: "{{WYMIARY}}", with: esc(m.dims)).replacingOccurrences(of: "{{NAZWA}}", with: esc(m.name))
     }
 }

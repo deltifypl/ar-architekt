@@ -220,13 +220,24 @@ function poster() {
   camera.aspect = asp; camera.position.copy(pos); orbit.target.copy(tgt); [camera.near, camera.far] = zoom; camera.updateProjectionMatrix(); orbit.update(); draw();
   return png;
 }
+/** Drzwi dokładnie od przodu, bez tła: telefon wpasowuje ten obraz w otwór na zdjęciu. */
+function frontPng() {
+  const b = new THREE.Box3().setFromObject(S.model), s = b.getSize(new THREE.Vector3()), k = 1600 / Math.max(s.x, s.y);
+  const cam = new THREE.OrthographicCamera(b.min.x, b.max.x, b.max.y, b.min.y, 0.1, s.z + 2); cam.position.z = b.max.z + 1;
+  const size = renderer.getSize(new THREE.Vector2()), ratio = renderer.getPixelRatio();
+  renderer.setPixelRatio(1); renderer.setSize(Math.max(1, Math.round(s.x * k)), Math.max(1, Math.round(s.y * k)), false);
+  grid.visible = ground.visible = false; renderer.render(scene, cam);
+  const png = $('c3d').toDataURL('image/png').split(',')[1];
+  grid.visible = ground.visible = true; renderer.setPixelRatio(ratio); renderer.setSize(size.x, size.y, false); draw();
+  return png;
+}
 async function shareQR() {
   $('qrWait').hidden = false; $('qrOk').hidden = true; $('qrUrl').textContent = '';
   if (!$('qrBox').open) $('qrBox').showModal();
   try {
     const cam = S.cam, usdz = await exportBytes('usdz'), glb = await exportBytes('glb'), png = poster();
     S.cam = cam;
-    native.postMessage({ action: 'share', name: S.name, dims: $('dims').textContent, usdz: b64(usdz), glb: b64(glb), poster: png });
+    native.postMessage({ action: 'share', name: S.name, dims: $('dims').textContent, usdz: b64(usdz), glb: b64(glb), poster: png, ...(S.mode === 'front' && { front: frontPng() }) });
   } catch (e) { console.error(e); window.onShared({ error: 'Nie udało się przygotować modelu.' }); }
 }
 window.shareQR = shareQR;

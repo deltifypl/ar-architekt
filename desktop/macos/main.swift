@@ -83,7 +83,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
         func bytes(_ k: String) -> Data? { (b[k] as? String).flatMap { Data(base64Encoded: $0) } }
         guard let name = b["name"] as? String, let dims = b["dims"] as? String,
               let usdz = bytes("usdz"), let glb = bytes("glb"), let poster = bytes("poster") else { return }
-        server.share(.init(name: name, dims: dims, usdz: usdz, glb: glb, poster: poster)) { r in
+        server.share(.init(name: name, dims: dims, usdz: usdz, glb: glb, poster: poster, front: bytes("front"))) { r in
             var out = ["url": "", "qr": "", "error": ""]
             switch r {
             case .success(let u): out["url"] = u.absoluteString; out["qr"] = ShareServer.qrPNG(u.absoluteString)?.base64EncodedString() ?? ""
