@@ -2,12 +2,19 @@ import { homografia, przez, wypukly, proporcje, sciana, element, liczba } from '
 import { radyZdjecia, radyWymiarow } from './rady.js';
 import { rysunek, svg, dxf, opis } from './rysunek.js';
 import { Bryla } from './bryla.js';
-import { wczytaj, zapisz } from './pamiec.js';
-const $ = (i) => document.getElementById(i), pusty = () => ({ nazwa: '', jedn: 'mm', m: {}, pominiete: {}, zdjecia: [], elementy: [], nr: 1 });
+import { pamiec, nowyId, zajmij } from './pamiec.js';
+export const pusty = () => ({ nazwa: '', jedn: 'mm', m: {}, pominiete: {}, zdjecia: [], elementy: [], nr: 1 });
+const $ = (i) => document.getElementById(i);
 let P = pusty(), foto = null, wybrany = null, aktywny = 'dol', krok = 'zdjecia', bryla = null, widok = '3d';
 const obrazy = new Map(), gotowe = () => P.zdjecia.filter((f) => f.gotowe), S = () => sciana(P.m, proporcje(gotowe()));
 const el = (t, wl = {}, ...dz) => { const e = Object.assign(document.createElement(t), wl); e.append(...dz); return e; };
-let zapT; function zachowaj() { clearTimeout(zapT); zapT = setTimeout(() => zapisz(P).catch(() => { $('zapis').hidden = false; }), 300); }
+let numer = null, pusc = null, zapT = 0, wToku = Promise.resolve(), powiadom = () => {}; // numer: otwarty pomiar
+export const otwarty = () => numer, poZapisie = (f) => { powiadom = f; };
+function zachowaj() { clearTimeout(zapT); zapT = setTimeout(zapiszTeraz, 300); }
+export function zapiszTeraz() {
+  if (!zapT || !numer) return wToku; clearTimeout(zapT); zapT = 0; const id = numer, kopia = structuredClone(P);
+  return wToku = wToku.then(() => pamiec.zmien(id, (r) => r && { ...r, P: kopia, zapis: nowyId(), zmieniono: Date.now(), brudny: true })).then(powiadom, (e) => { console.error(e); $('zapis').hidden = false; });
+}
 function rady(gdzie, lista) { gdzie.replaceChildren(...lista.map((r) => el('li', { textContent: r.tekst ?? r }))); gdzie.hidden = !lista.length; }
 
 // ---------- zdjęcia
@@ -25,13 +32,14 @@ function ogniskowa(buf) {
     }
   } catch { /* uszkodzony EXIF */ } return null;
 }
-async function obraz(f) { if (!obrazy.has(f.id)) obrazy.set(f.id, await createImageBitmap(f.plik)); return obrazy.get(f.id); }
+async function obraz(f) { if (!obrazy.has(f.id)) obrazy.set(f.id, await createImageBitmap(await pamiec.foto(numer, f.id))); return obrazy.get(f.id); }
 async function dodaj(pliki) {
   $('blad').hidden = true;
   for (const plik of pliki) try {
     const b = await createImageBitmap(plik), k = Math.min(1, 2400 / Math.max(b.width, b.height)), c = el('canvas', { width: Math.round(b.width * k), height: Math.round(b.height * k) }), x = c.getContext('2d'); x.drawImage(b, 0, 0, c.width, c.height); b.close();
     const m = el('canvas', { width: 32, height: 32 }), y = m.getContext('2d', { willReadFrequently: true }); y.drawImage(c, 0, 0, 32, 32); const px = y.getImageData(0, 0, 32, 32).data; let j = 0; for (let i = 0; i < px.length; i += 4) j += .3 * px[i] + .59 * px[i + 1] + .11 * px[i + 2];
-    const { width: w, height: h } = c, f = { id: 'f' + P.nr++, w, h, jasnosc: j / 1024, f35: ogniskowa(await plik.arrayBuffer()), plik: await new Promise((ok) => c.toBlob(ok, 'image/jpeg', .86)), gotowe: false, rogi: [[.15, .15], [.85, .15], [.85, .85], [.15, .85]].map(([a, d]) => [a * w, d * h]) };
+    const { width: w, height: h } = c, f = { id: 'f' + nowyId().slice(0, 8), w, h, jasnosc: j / 1024, f35: ogniskowa(await plik.arrayBuffer()), gotowe: false, rogi: [[.15, .15], [.85, .15], [.85, .85], [.15, .85]].map(([a, d]) => [a * w, d * h]) };
+    await pamiec.zapiszFoto(numer, f.id, await new Promise((ok) => c.toBlob(ok, 'image/jpeg', .86)));
     P.zdjecia.push(f); foto = f; wybrany = null;
   } catch (e) { console.error(e); $('blad').textContent = `Nie udało się otworzyć „${plik.name}”. Wybierz zdjęcie JPG lub PNG.`; $('blad').hidden = false; }
   zachowaj(); await zdjecia();
@@ -89,7 +97,7 @@ async function zdjecia() {
   rady($('radyZ'), radyZdjecia(foto, P.zdjecia)); uloz();
 }
 $('zatwierdz').onclick = () => { foto.gotowe = true; zachowaj(); zdjecia(); };
-$('usunF').onclick = () => { if (!confirm('Usunąć to zdjęcie razem z zaznaczeniami na nim?')) return; P.zdjecia = P.zdjecia.filter((f) => f !== foto); for (const e of P.elementy) delete e.znaki[foto.id]; obrazy.delete(foto.id); foto = null; wybrany = null; zachowaj(); zdjecia(); };
+$('usunF').onclick = () => { if (!confirm('Usunąć to zdjęcie razem z zaznaczeniami na nim?')) return; P.zdjecia = P.zdjecia.filter((f) => f !== foto); for (const e of P.elementy) delete e.znaki[foto.id]; obrazy.delete(foto.id); pamiec.usunFoto(numer, foto.id); foto = null; wybrany = null; zachowaj(); zdjecia(); };
 $('usunEl').onclick = () => { if (!confirm(`Usunąć: ${wybrany.nazwa}?`)) return; P.elementy = P.elementy.filter((e) => e !== wybrany); wybrany = null; zachowaj(); zdjecia(); };
 const TYPY = { okno: ['okno', 'Okno'], drzwi: ['drzwi', 'Drzwi'], gniazdko: ['punkt', 'Gniazdko'], woda: ['punkt', 'Woda'], odplyw: ['punkt', 'Odpływ'], gaz: ['punkt', 'Gaz'], inny: ['punkt', 'Punkt'] };
 $('dodawanie').onclick = (z) => {
@@ -133,7 +141,7 @@ function wynik(ustaw) {
   for (const [a, b, n] of [['dol', 'gora', ['Dół', 'góra']], ['lewa', 'prawa', ['Lewa strona', 'prawa']]]) if (m[a] && m[b] && m[a] !== m[b]) rozne.push(`${n[0]} ${opis(m[a])}, ${n[1]} ${opis(m[b])}: różnica ${opis(Math.abs(m[a] - m[b]))} mm.`);
   if (m.przek1 || m.przek2) { const o = Math.round(Math.abs(s.rogi[0][0])); if (o >= 3) rozne.push(`Lewa krawędź odchyla się od pionu o ${o} mm.`); }
   $('stan').textContent = braki ? `${braki} ${braki === 1 ? 'wymiar pochodzi' : braki % 10 >= 2 && braki % 10 <= 4 && (braki % 100 < 12 || braki % 100 > 14) ? 'wymiary pochodzą' : 'wymiarów pochodzi'} z szacunku, na rysunku mają dopisek „ok.”. Zmierz je przed zamówieniem.` : 'Wszystkie wymiary na rysunku są zmierzone.';
-  rady($('krzywizny'), rozne); rady($('radyK'), radyWymiarow(P)); $('nazwaP').value = P.nazwa;
+  rady($('krzywizny'), rozne); rady($('radyK'), radyWymiarow(P));
   for (const b of $('widok').children) b.setAttribute('aria-pressed', b.dataset.v === widok); $('bryla').hidden = widok !== '3d'; $('arkusz').hidden = widok === '3d'; $('zdjNa').hidden = widok !== '3d' || !gotowe().length;
   $('arkusz').innerHTML = svg(rysunek(P, s)); $('tytulD').textContent = P.nazwa || 'Pomiar ściany'; $('dataD').textContent = new Date().toLocaleDateString('pl-PL'); $('drukSvg').innerHTML = $('arkusz').innerHTML;
   if (widok === '3d') { try { bryla ||= new Bryla($('bryla')); } catch { $('stan').textContent += ' Ta przeglądarka nie pokaże bryły 3D.'; return; } const f = gotowe()[0]; bryla.pokaz(P, s, f && $('zdjecieNa').checked ? { obraz: obrazy.get(f.id), rogi: f.rogi, w: f.w, h: f.h } : null, ustaw); }
@@ -142,12 +150,21 @@ $('widok').onclick = (e) => { if (e.target.dataset.v) { widok = e.target.dataset
 $('nazwaP').oninput = () => { P.nazwa = $('nazwaP').value; $('tytulD').textContent = P.nazwa || 'Pomiar ściany'; zachowaj(); };
 $('dxf').onclick = () => { const a = el('a', { href: URL.createObjectURL(new Blob([dxf(rysunek(P, S()), `${P.nazwa || 'Pomiar sciany'}, wymiary w mm`)], { type: 'application/dxf' })), download: `${(P.nazwa || 'pomiar').replace(/[\\/:*?"<>|]/g, '-')}.dxf` }); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 9000); };
 $('druk').onclick = () => print();
-$('nowy').onclick = () => { if (confirm('Zacząć nowy pomiar? Obecne zdjęcia i wymiary zostaną usunięte z tej przeglądarki.')) { P = pusty(); obrazy.clear(); foto = wybrany = null; aktywny = 'dol'; zachowaj(); idz('zdjecia'); } };
 
 async function idz(k) {
   krok = k; for (const b of $('kroki').children) b.setAttribute('aria-current', b.dataset.k === k ? 'step' : 'false'); for (const s of ['zdjecia', 'wymiary', 'wynik']) $('k-' + s).hidden = s !== k; scrollTo(0, 0);
   if (k === 'zdjecia') await zdjecia(); if (k === 'wymiary') wymiary(true); if (k === 'wynik') { await Promise.all(P.zdjecia.map(obraz)); wynik(true); }
 }
 $('kroki').onclick = (e) => { const k = e.target.closest('button')?.dataset.k; if (k) idz(k); }; $('doWymiarow').onclick = () => idz('wymiary'); $('bezZdjec').onclick = () => idz('wymiary');
-try { const z = await wczytaj(); if (z?.zdjecia) P = z; } catch { $('zapis').hidden = false; }
-idz('zdjecia');
+
+/** Otwiera pomiar; zwraca zdanie dla użytkownika, jeśli się nie da. */
+export async function otworz(id, kto, chmura) {
+  const p = await zajmij(id); if (!p) return 'Ten pomiar jest otwarty w innej karcie. Najpierw ją zamknij.';
+  const zle = (t) => { p(); return t; }, r = await pamiec.daj(id); if (!r || r.usun || r.kto !== kto) return zle('Nie ma takiego pomiaru na tym koncie.');
+  for (const f of r.P.zdjecia) if (!await pamiec.foto(id, f.id)) try { await pamiec.zapiszFoto(id, f.id, await chmura.pobierzFoto(kto, id, f.id)); } catch (e) { return zle(e.siec ? 'Zdjęcia tego pomiaru są na koncie, a nie na tym urządzeniu. Połącz się z internetem i otwórz go jeszcze raz.' : 'Nie udało się pobrać zdjęć tego pomiaru. Spróbuj ponownie za chwilę.'); }
+  P = r.P; numer = id; pusc = p; obrazy.clear(); foto = wybrany = null; aktywny = 'dol'; $('blad').hidden = true; $('nazwaP').value = P.nazwa; $('stanZ').textContent = '';
+  await idz(P.zdjecia.length || !Object.keys(P.m).length ? 'zdjecia' : 'wymiary'); return null;
+}
+export async function zamknij() { if (!numer) return; await zapiszTeraz(); const id = numer; numer = null;
+  const r = await pamiec.daj(id); if (r && !r.wersja && !r.brudny) await pamiec.skasuj(id); // otwarty i zamknięty bez żadnej zmiany
+  for (const o of obrazy.values()) o.close(); obrazy.clear(); foto = wybrany = null; pusc?.(); pusc = null; }
