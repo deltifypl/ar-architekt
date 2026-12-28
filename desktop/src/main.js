@@ -250,6 +250,7 @@ window.onShared = (r) => {
 };
 
 // ---------- zdarzenia
+$('lic').onclick = () => $('licBox').showModal(); $('licClose').onclick = () => $('licBox').close();
 $('qr').onclick = shareQR; $('qr').hidden = !native; $('qrClose').onclick = () => $('qrBox').close();
 if (!native) $('usdz').classList.add('main');
 $('open').onclick = $('open2').onclick = () => $('file').click();

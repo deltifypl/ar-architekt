@@ -98,6 +98,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
         let a = CommandLine.arguments
         guard a.count >= 5, let dxf = try? Data(contentsOf: URL(fileURLWithPath: a[2])) else { print("Brak pliku"); exit(2) }
         let js = """
+        window.requestAnimationFrame = f => setTimeout(f, 0); // bez okna macOS wstrzymuje klatki
         window.openDxfBase64(name, data);
         const u = new Uint8Array(await window.exportBytes('usdz'));
         let s = ''; for (let i = 0; i < u.length; i += 32768) s += String.fromCharCode(...u.subarray(i, i + 32768));

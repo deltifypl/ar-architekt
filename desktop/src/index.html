@@ -50,6 +50,8 @@ canvas { position:absolute; inset:0; width:100%; height:100%; display:block; tou
 #empty strong { font-size:22px; } #empty p { max-width:46ch; }
 body.drag #empty, body.drag main { outline:3px solid var(--acc); outline-offset:-6px; border-color:transparent; }
 dialog { border:1px solid var(--line); border-radius:16px; background:var(--panel); color:var(--ink); padding:24px; width:380px; text-align:center; }
+#licBox { width:640px; max-width:92vw; } #licText { text-align:left; white-space:pre-wrap; overflow:auto; max-height:55vh; margin:0; font:12px/1.5 ui-monospace,Menlo,Consolas,monospace; user-select:text; }
+footer .link { border:0; background:none; padding:2px; font-size:12px; opacity:.75; justify-self:center; }
 dialog::backdrop { background:rgb(0 0 0 / .55); }
 dialog h2 { font-size:18px; margin:0 0 14px; } dialog p { margin-top:10px; } dialog > button { margin-top:18px; width:100%; }
 #qrImg { width:100%; display:block; background:#fff; border-radius:10px; padding:10px; image-rendering:pixelated; }
@@ -79,8 +81,16 @@ dialog h2 { font-size:18px; margin:0 0 14px; } dialog p { margin-top:10px; } dia
     <button class="main" id="qr" disabled hidden>Pokaż kod QR</button>
     <button id="usdz" disabled>Zapisz na iPhone (USDZ)</button>
     <div class="row"><button id="airdrop" disabled hidden>Wyślij AirDropem</button><button id="glb" disabled>Android (GLB)</button></div>
+    <button class="link" id="lic">Licencje</button>
   </footer>
 </aside>
+<dialog id="licBox" aria-labelledby="licTitle">
+  <h2 id="licTitle">Licencje</h2>
+  <pre id="licText" tabindex="0">© 2026 Deltify. Wszelkie prawa zastrzeżone.
+
+/*LICENCJE*/</pre>
+  <button id="licClose">Zamknij</button>
+</dialog>
 <dialog id="qrBox" aria-labelledby="qrTitle">
   <h2 id="qrTitle">Zeskanuj aparatem telefonu</h2>
   <p id="qrWait">Przygotowuję model…</p>

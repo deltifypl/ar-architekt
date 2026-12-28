@@ -35,3 +35,6 @@ USDZ przez „Dodaj model USDZ…” (Pliki / iCloud / AirDrop). Z GLB/FBX/OBJ: 
 - dopasowanie całego projektu wnętrza do pokoju po dwóch punktach (narożnik + kierunek ściany)
 - zapis sesji (ARWorldMap) i wymiarów pokoju, eksport rzutu PDF
 - link + QR dla klientów bez aplikacji (wersja webowa z briefu)
+
+## Licencja
+© 2026 Deltify. Wszelkie prawa zastrzeżone, szczegóły w [LICENSE](LICENSE). Biblioteki: [LICENCJE-BIBLIOTEK.txt](LICENCJE-BIBLIOTEK.txt). Po zmianie bibliotek zaktualizuj ten plik; aplikacja pokazuje go w oknie „Licencje”.
