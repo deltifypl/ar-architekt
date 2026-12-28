@@ -2,7 +2,7 @@
 <html lang="pl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Arvidi: drzwi z rysunku DXF w otworze klienta</title>
 <meta name="description" content="Wgraj rysunek DXF drzwi, a klient zobaczy je telefonem w swoim otworze, w skali 1:1. Bez instalowania aplikacji.">
-<meta property="og:title" content="Klient widzi drzwi w swoim otworze, zanim je zamówi"><meta property="og:description" content="Rysunek DXF, kod QR i cztery rogi otworu. Tyle wystarczy, żeby drzwi stanęły u klienta."><meta property="og:type" content="website"><meta property="og:url" content="https://arvidi.deltify.pl/"><meta property="og:image" content="https://arvidi.deltify.pl/share.jpg"><link rel="canonical" href="https://arvidi.deltify.pl/"><meta name="twitter:card" content="summary_large_image">
+<meta property="og:title" content="Zobacz przed decyzją na własne oczy."><meta property="og:description" content="Rysunek DXF, kod QR i cztery rogi otworu. Tyle wystarczy, żeby drzwi stanęły u klienta."><meta property="og:type" content="website"><meta property="og:url" content="https://arvidi.deltify.pl/"><meta property="og:image" content="https://arvidi.deltify.pl/share.jpg"><link rel="canonical" href="https://arvidi.deltify.pl/"><meta name="twitter:card" content="summary_large_image">
 <meta name="theme-color" content="#fdbc26"><link rel="icon" href="favicon.svg"><link rel="preload" href="familjen-latin.woff2" as="font" type="font/woff2" crossorigin>
 <style>
 @font-face{font-family:Familjen;src:url(familjen-latin.woff2) format("woff2");font-weight:400 700;font-display:swap}
@@ -53,9 +53,9 @@ footer{position:relative;display:flex;gap:28px;padding:24px var(--b) 26px;font-s
 <body><a class="skok" href="#plik">Przejdź do treści</a>
 <header id="hero"><canvas id="pokoj" role="img" aria-label="Stalowe drzwi ze szkłem w otworze żółtej ściany. Słońce rzuca ich cień na podłogę."></canvas>
 <nav class="pas" aria-label="Na stronie"><b>arvidi</b><a href="#plik">Twój rysunek</a><a href="#klient">Telefon klienta</a><a href="#pytania">Pytania</a></nav>
-<h1>Klient widzi drzwi w swoim otworze, zanim je zamówi</h1>
-<div class="opis"><p>Wrzucasz rysunek DXF i pokazujesz kod QR. Klient zaznacza telefonem cztery rogi otworu, a drzwi stają na miejscu.</p>
-<label class="wgraj"><span>Wgraj rysunek DXF</span><input type="file" accept=".dxf"></label><p class="cicho">Zobaczysz swoje drzwi w tej ścianie. Plik zostaje w Twojej przeglądarce.</p><p id="blad" role="alert" hidden></p></div>
+<h1>Zobacz przed decyzją na&nbsp;własne oczy.</h1>
+<div class="opis"><p>Wrzuć DXF, zeskanuj kod QR telefonem i&nbsp;sprawdź, czy wyobraźnia Cię nie poniosła.</p>
+<label class="wgraj"><span>Wgraj rysunek DXF</span><input type="file" accept=".dxf"></label><p class="cicho">Zobaczysz Twój projekt tam, gdzie chcesz, wszystko pozostanie w Twojej przeglądarce.</p><p id="blad" role="alert" hidden></p></div>
 <button class="rog" aria-label="Lewy górny róg otworu"></button><button class="rog" aria-label="Prawy górny róg otworu"></button><button class="rog" aria-label="Prawy dolny róg otworu"></button><button class="rog" aria-label="Lewy dolny róg otworu"></button>
 <div class="ster"><p id="nazwa"></p><button id="od-nowa"></button><div id="wzory" role="group" aria-label="Przykładowe drzwi"></div></div><p id="pow" class="sr" role="status"></p></header>
 <main>
