@@ -3,13 +3,13 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { USDZExporter } from 'three/addons/exporters/USDZExporter.js';
 import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js';
 import { parseDxf, bounds, guessUnit, UNIT_M } from './dxf.js';
-import { buildModel, guessRoles, looksGlazed, triangles, ROLES, COLORS, GLASS } from './build3d.js';
+import { buildModel, guessMode, guessRoles, looksGlazed, triangles, HEIGHT } from './build3d.js';
 import { sampleDxf } from './sample.js';
 
 const $ = (id) => document.getElementById(id);
 const pl = (v, d = 2) => v.toFixed(d).replace('.', ',');
 const native = window.webkit?.messageHandlers?.save;
-const S = { doc: null, name: '', mode: 'plan', unit: 'mm', sure: true, roles: {}, guessed: null, heights: { plan: 2.6, front: 0.05 }, color: 'neutral', glass: 'none', view: '3d', model: null, cam: null, measure: null };
+const S = { doc: null, name: '', mode: 'plan', unit: 'mm', sure: true, roles: {}, guessed: null, door: false, view: '3d', model: null, cam: null, measure: null };
 
 let toastT;
 function toast(msg) { $('toast').textContent = msg; $('toast').hidden = false; clearTimeout(toastT); toastT = setTimeout(() => { $('toast').hidden = true; }, 7000); }
@@ -25,11 +25,9 @@ function load(name, data) {
   const vis = doc.layers.filter((l) => !l.off), b = bounds(vis.length ? vis : doc.layers), w = b[2] - b[0], h = b[3] - b[1];
   const g = guessUnit(doc.headerUnit, Math.max(w, h));
   const big = Math.max(w, h) * UNIT_M[g.unit];
-  Object.assign(S, { doc, name: name.replace(/\.dxf$/i, ''), unit: g.unit, sure: g.sure, heights: { plan: 2.6, front: 0.05 } });
-  const door = looksGlazed(doc.layers, S.name);
-  S.color = door ? 'black' : 'neutral'; S.glass = door ? 'clear' : 'none';
-  // mały rysunek bez brył 3D to raczej drzwi lub mebel od przodu, a nie rzut
-  setMode(big < 3.2 && !doc.layers.some((l) => l.tris.length) ? 'front' : 'plan', true);
+  Object.assign(S, { doc, name: name.replace(/\.dxf$/i, ''), unit: g.unit, sure: g.sure });
+  S.door = looksGlazed(doc.layers, S.name);
+  setMode(guessMode(doc.layers, big), true);
   $('empty').hidden = true; $('panel').hidden = false; $('bar').hidden = false;
   setView('3d'); fit();
 }
@@ -44,7 +42,6 @@ function setMode(mode, fresh) {
   S.mode = mode;
   const { roles, guessed } = guessRoles(S.doc.layers, mode);
   S.roles = roles; S.guessed = guessed;
-  $('height').value = pl(S.heights[mode]);
   refresh();
   if (!fresh) fit();
 }
@@ -53,7 +50,7 @@ function refresh() {
   if (S.model) { scene.remove(S.model); S.model.children.forEach((m) => { m.geometry.dispose(); m.material.dispose(); }); }
   const shown = S.doc.layers.filter((l) => S.roles[l.name] !== 'hide');
   const b = bounds(shown.length ? shown : S.doc.layers);
-  S.model = buildModel(S.doc.layers, { scale: UNIT_M[S.unit], mode: S.mode, roles: S.roles, height: S.heights[S.mode], color: S.color, glass: S.glass, origin: [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2] });
+  S.model = buildModel(S.doc.layers, { scale: UNIT_M[S.unit], mode: S.mode, roles: S.roles, height: HEIGHT[S.mode], door: S.door, origin: [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2] });
   S.model.traverse((o) => { o.castShadow = o.receiveShadow = !o.userData.glass; });
   scene.add(S.model);
   const has = S.model.children.length > 0;
@@ -64,31 +61,18 @@ function refresh() {
   $('name').textContent = `${S.name}.dxf`;
   $('dims').textContent = !has ? 'Brak widocznych warstw' : `${pl(dw)} × ${pl(dh)} m`;
   $('dimsHint').textContent = S.mode === 'plan' ? 'Długość i szerokość. Porównaj z projektem przed zapisem.' : 'Szerokość i wysokość. Porównaj z projektem przed zapisem.';
-  $('hLabel').textContent = S.mode === 'plan' ? 'Wysokość ścian' : 'Grubość';
-  $('unit').value = S.unit;
-  $('look').hidden = S.mode !== 'front'; $('color').value = S.color; $('glass').value = S.glass;
+  $('unit').value = S.unit; $('unitRow').hidden = S.sure; // pytamy tylko, gdy plik nie podaje jednostki
   for (const x of $('mode').children) x.setAttribute('aria-pressed', x.dataset.v === S.mode);
 
   const notes = [], big = Math.max(s.x, s.y, s.z);
   if (!S.sure) notes.push('Plik nie podaje wiarygodnej jednostki, więc została odgadnięta z rozmiaru. Sprawdź wymiary.');
   else if (has && (big > 100 || big < 0.3)) notes.push('Ten rozmiar wygląda na błędną jednostkę.');
-  if (S.guessed && S.roles[S.guessed] === 'wall') notes.push(`Żadna warstwa nie nazywa się jak ściany. Podniesiona została „${S.guessed}”. Zmień to na liście warstw, jeśli trzeba.`);
+  if (S.guessed && S.roles[S.guessed] === 'wall') notes.push(`Żadna warstwa nie nazywa się jak ściany. Podniesiona została „${S.guessed}”.`);
   const sk = Object.entries(S.doc.skipped);
   if (sk.length) notes.push(`Pominięte obiekty: ${sk.map(([k, n]) => `${k} (${n})`).join(', ')}.`);
-  if (tri > 500000) notes.push(`Model ma ${Math.round(tri / 1000)} tys. trójkątów i może się zacinać na telefonie. Ukryj zbędne warstwy.`);
+  if (tri > 500000) notes.push(`Model ma ${Math.round(tri / 1000)} tys. trójkątów i może się zacinać na telefonie.`);
   $('note').hidden = !notes.length; $('note').textContent = notes.join(' ');
 
-  $('layers').replaceChildren(...S.doc.layers.map((l) => {
-    const li = document.createElement('li'), n = document.createElement('span'), sel = document.createElement('select');
-    n.textContent = l.name; n.title = l.name; li.className = S.roles[l.name] === 'hide' ? 'off' : '';
-    sel.setAttribute('aria-label', `Warstwa ${l.name}`);
-    for (const [v, t] of Object.entries(ROLES)) sel.add(new Option(v === 'wall' && S.mode === 'front' ? 'Bryła' : t, v, false, v === S.roles[l.name]));
-    sel.onchange = () => {
-      S.roles[l.name] = sel.value; refresh();
-      [...$('layers').querySelectorAll('select')][S.doc.layers.indexOf(l)].focus();
-    };
-    li.append(n, sel); return li;
-  }));
   for (const id of ['usdz', 'glb', 'airdrop', 'qr']) $(id).disabled = !has;
   draw();
 }
@@ -221,7 +205,7 @@ async function save(kind, action = 'save') {
       const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([u8])); a.download = name; a.click();
       setTimeout(() => URL.revokeObjectURL(a.href), 10000);
     }
-  } catch (e) { console.error(e); toast('Nie udało się przygotować pliku. Ukryj część warstw i spróbuj ponownie.'); }
+  } catch (e) { console.error(e); toast('Nie udało się przygotować pliku.'); }
   btn.disabled = false;
 }
 
@@ -243,7 +227,7 @@ async function shareQR() {
     const cam = S.cam, usdz = await exportBytes('usdz'), glb = await exportBytes('glb'), png = poster();
     S.cam = cam;
     native.postMessage({ action: 'share', name: S.name, dims: $('dims').textContent, usdz: b64(usdz), glb: b64(glb), poster: png });
-  } catch (e) { console.error(e); window.onShared({ error: 'Nie udało się przygotować modelu. Ukryj część warstw i spróbuj ponownie.' }); }
+  } catch (e) { console.error(e); window.onShared({ error: 'Nie udało się przygotować modelu.' }); }
 }
 window.shareQR = shareQR;
 window.onShared = (r) => {
@@ -261,16 +245,7 @@ $('file').onchange = (e) => { openFile(e.target.files[0]); e.target.value = ''; 
 $('sample').onclick = () => load('Przykładowe mieszkanie.dxf', sampleDxf());
 $('mode').onclick = (e) => { const v = e.target.dataset.v; if (v && v !== S.mode) setMode(v); };
 $('view').onclick = (e) => { if (e.target.dataset.v) setView(e.target.dataset.v); };
-$('unit').onchange = (e) => { S.unit = e.target.value; S.sure = true; refresh(); fit(); showLen(); };
-for (const [id, list] of [['color', COLORS], ['glass', GLASS]]) {
-  for (const [v, o] of Object.entries(list)) $(id).add(new Option(o.label, v));
-  $(id).onchange = (e) => { S[id] = e.target.value; refresh(); };
-}
-$('height').onchange = (e) => {
-  const v = parseFloat(e.target.value.replace(',', '.'));
-  if (v >= 0.001 && v <= 100) { S.heights[S.mode] = v; refresh(); } else toast('Podaj wartość w metrach, od 0,001 do 100.');
-  e.target.value = pl(S.heights[S.mode], S.heights[S.mode] < 0.1 ? 3 : 2);
-};
+$('unit').onchange = (e) => { S.unit = e.target.value; refresh(); fit(); showLen(); };
 $('fit').onclick = fit;
 $('measure').onclick = () => { const on = !S.measure; if (on) setView('2d'); S.measure = on ? {} : null; showLen(); draw(); };
 $('usdz').onclick = () => save('usdz'); $('glb').onclick = () => save('glb'); $('airdrop').onclick = () => save('usdz', 'airdrop');

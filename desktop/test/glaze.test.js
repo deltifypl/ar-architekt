@@ -8,13 +8,13 @@ import { join } from 'node:path';
 import * as THREE from 'three';
 import { USDZExporter } from 'three/addons/exporters/USDZExporter.js';
 import { parseDxf, bounds } from '../src/dxf.js';
-import { buildModel, glaze, guessRoles, looksGlazed } from '../src/build3d.js';
+import { buildModel, glaze, guessMode, guessRoles, looksGlazed } from '../src/build3d.js';
 
 const rect = (x0, y0, x1, y1) => [[x0, y0], [x1, y0], [x1, y1], [x0, y1]];
 const door = () => [
-  { idx: 0, role: 'wall', name: 'OSCIEZNICA', loops: [rect(0, 0, 0.9, 2.1), rect(0.02, 0, 0.88, 2.08)] },
-  { idx: 1, role: 'wall', name: 'SKRZYDLO', loops: [rect(0.024, 0.005, 0.876, 2.076)] },
-  { idx: 2, role: 'wall', name: 'SZPROSY', loops: [rect(0.06, 0.04, 0.84, 1), rect(0.06, 1.03, 0.84, 2.04)] },
+  { idx: 0, name: 'OSCIEZNICA', loops: [rect(0, 0, 0.9, 2.1), rect(0.02, 0, 0.88, 2.08)] },
+  { idx: 1, name: 'SKRZYDLO', loops: [rect(0.024, 0.005, 0.876, 2.076)] },
+  { idx: 2, name: 'SZPROSY', loops: [rect(0.06, 0.04, 0.84, 1), rect(0.06, 1.03, 0.84, 2.04)] },
 ];
 const A = (r) => { const f = (p) => Math.abs(p.reduce((s, a, i) => { const b = p[(i + 1) % p.length]; return s + a[0] * b[1] - b[0] * a[1]; }, 0) / 2); return f(r.outer) - r.holes.reduce((s, h) => s + f(h), 0); };
 const near = (a, b, e = 1e-6) => assert.ok(Math.abs(a - b) < e, `${a} ≠ ${b}`);
@@ -27,18 +27,20 @@ test('rama ze szprosem z jednego kawałka, szyby tylko w polach', () => {
   assert.equal(g.solid.get(2), undefined, 'pole szyby nie może być płytą');
   assert.equal(g.outline.size, 0);
 });
-test('pole ustawione jako pełna bryła zamiast szyby', () => {
-  const d = door(); d[2].role = 'solid';
-  const g = glaze(d, 0.25);
-  assert.equal(g.glass.length, 0);
-  assert.equal(g.solid.get(2).length, 2);
-});
 test('wszystko na jednej warstwie i warstwa „światło”', () => {
-  const one = glaze([{ idx: 0, role: 'wall', name: '0', loops: door().flatMap((l) => l.loops) }], 0.25);
+  const one = glaze([{ idx: 0, name: '0', loops: door().flatMap((l) => l.loops) }], 0.25);
   assert.equal(one.glass.length, 2);
-  const light = glaze([{ idx: 0, role: 'wall', name: 'SWIATLO', loops: [rect(0, 0, 0.78, 2.4)] }, { idx: 1, role: 'wall', name: 'SZPROSY', loops: [] }], 0.25);
+  const light = glaze([{ idx: 0, name: 'SWIATLO', loops: [rect(0, 0, 0.78, 2.4)] }, { idx: 1, name: 'SZPROSY', loops: [] }], 0.25);
   near(A(light.glass[0]), 0.78 * 2.4);
   assert.equal(light.outline.get(0).length, 1);
+});
+
+test('rzut czy widok z przodu', () => {
+  const L = (...n) => n.map((name) => ({ name, off: false, tris: [], paths: [{ pts: [] }] }));
+  assert.equal(guessMode(L('0'), 2.1), 'front');
+  assert.equal(guessMode(L('OSCIEZNICA', 'SKRZYDLO', 'SZPROSY'), 5), 'front', 'duża ścianka loftowa');
+  assert.equal(guessMode(L('0', 'MEBLE', 'DRZWI'), 8), 'plan');
+  assert.equal(guessMode(L('SCIANY', 'OSCIEZNICE'), 8), 'plan', 'rzut z warstwą ościeżnic');
 });
 
 const dir = process.env.DXF_DIR;
@@ -47,8 +49,9 @@ test('50 prawdziwych wzorów: stal cienka, szyby osobno, wymiar bez zmian', { sk
   for (const f of files) {
     const { layers } = parseDxf(readFileSync(join(dir, f))), b = bounds(layers);
     assert.ok(looksGlazed(layers), f);
-    const o = { scale: 0.001, mode: 'front', roles: guessRoles(layers, 'front').roles, height: 0.05, origin: [b[0], b[1]], color: 'black' };
-    const m = buildModel(layers, { ...o, glass: 'clear' }), panes = layers.find((l) => l.name === 'SZPROSY');
+    assert.equal(guessMode(layers, 2.1), 'front', f);
+    const o = { scale: 0.001, mode: 'front', roles: guessRoles(layers, 'front').roles, height: 0.05, origin: [b[0], b[1]], door: true };
+    const m = buildModel(layers, o), panes = layers.find((l) => l.name === 'SZPROSY');
     const by = (n) => m.children.find((c) => c.name === n || c.userData.layer === n);
     assert.ok(by('szyby'), `${f}: brak szyb`);
     assert.ok(by('SKRZYDLO') && by('OSCIEZNICA') && !by('SZPROSY'), `${f}: ${m.children.map((c) => c.userData.layer ?? c.name)}`);
@@ -63,8 +66,8 @@ test('50 prawdziwych wzorów: stal cienka, szyby osobno, wymiar bez zmian', { sk
   }
   if (!existsSync('/usr/bin/usdchecker')) return;
   const { layers } = parseDxf(readFileSync(join(dir, files[0]))), b = bounds(layers);
-  for (const glass of ['clear', 'milk', 'smoke']) {
-    const m = buildModel(layers, { scale: 0.001, mode: 'front', roles: guessRoles(layers, 'front').roles, height: 0.05, origin: [b[0], b[1]], color: 'black', glass });
+  {
+    const m = buildModel(layers, { scale: 0.001, mode: 'front', roles: guessRoles(layers, 'front').roles, height: 0.05, origin: [b[0], b[1]], door: true });
     const p = join(mkdtempSync(join(tmpdir(), 'ar-')), 'm.usdz');
     writeFileSync(p, new Uint8Array(await new USDZExporter().parseAsync(m, { quickLookCompatible: true })));
     const r = spawnSync('/usr/bin/usdchecker', ['--arkit', p], { encoding: 'utf8' });

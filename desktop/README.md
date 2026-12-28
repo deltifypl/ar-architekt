@@ -13,18 +13,17 @@ DXF → ściany 3D w skali 1:1 → USDZ (iPhone) albo GLB (Android). Działa bez
 - Dostępne tylko w aplikacji na Maca, nie w `index.html`.
 - Test: dopisz do `--selftest` liczbę sekund, przez które serwer ma działać.
 
-## Role warstw
-- **Ściany**: zamknięte obrysy do 0,8 m grubości stają się pełną ścianą, grubsze i niedomknięte są podnoszone jako cienkie ścianki.
-- **Pełna bryła**: zamknięty obrys zawsze jest wypełniony (np. mebel).
-- **Linie płaskie**: rysunek na podłodze. **Ukryj**: warstwa pominięta.
+## Bez ustawień
+Wrzucasz DXF i dostajesz model. Warstwy, jednostka i rodzaj rysunku są rozpoznawane same.
+- Można tylko przełączyć „Rzut z góry” / „Widok z przodu”, bo DXF tego nie zapisuje. Jednostka pojawia się do wyboru tylko wtedy, gdy plik jej nie podaje.
+- Czego nie ma w płaskim rysunku, jest stałe: ściany 2,60 m, drzwi 5 cm grubości, szyba 8 mm (`HEIGHT` i `GLASS_T` w `src/build3d.js`).
+- Na rzucie bryłą jest warstwa ścian, reszta to linie na podłodze. Wymiary i opisy są pomijane.
 
 ## Drzwi i ścianki ze szkłem
 W „Widoku z przodu” zamknięte obrysy wszystkich warstw tworzą jedno drzewo: ościeżnica → wnęka → skrzydło → pole szyby. Konstrukcja powstaje z jednego kawałka, a w polach staje szyba 8 mm.
 - Warstwa z polami szyb (np. SZPROSY) ma mieć zamknięte obrysy pól; szprosy to przestrzeń między nimi.
 - Warstwa o nazwie ze „szyba”, „szkło” lub „światło” jest w całości szybą, a pozostałe linie to listwy.
-- „Pełna bryła” na warstwie pól zamienia szyby w pełny panel.
-- „Wygląd”: kolor konstrukcji i rodzaj szyb. Stal i szkło włączają się same, gdy nazwa warstwy lub pliku wskazuje na drzwi.
-- Kolory są jednolite, bez rysunku drewna.
+- Czarna stal i przezroczyste szkło, gdy nazwa warstwy lub pliku wskazuje na drzwi. Pozostałe rysunki są w neutralnych kolorach.
 
 ## Ograniczenia
 - Wspólna wysokość dla wszystkich ścian; otwory drzwiowe są do samej góry, bez nadproży. Okna trzeba mieć na rzucie jako przerwy.

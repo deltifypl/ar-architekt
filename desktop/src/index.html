@@ -26,17 +26,12 @@ button.main { background:var(--acc); border-color:var(--acc); color:var(--acc-in
 select,input[type=text] { border:1px solid var(--line); background:var(--bg); border-radius:7px; padding:6px 8px; min-width:0; }
 .row { display:flex; gap:8px; align-items:center; justify-content:space-between; }
 .row + .row { margin-top:8px; }
-.row input { width:84px; text-align:right; }
 .seg { display:flex; border:1px solid var(--line); border-radius:8px; padding:2px; background:var(--bg); }
 .seg button { flex:1; border:0; background:none; padding:5px 10px; white-space:nowrap; }
 .seg button[aria-pressed=true] { background:var(--panel); box-shadow:0 0 0 1px var(--line); font-weight:600; }
 .file { overflow-wrap:anywhere; font-weight:600; }
 .dims { font-size:20px; font-weight:600; font-variant-numeric:tabular-nums; }
 .note { background:var(--warn-bg); color:var(--warn); border-radius:8px; padding:10px 12px; font-size:13px; }
-.layers { list-style:none; margin:0; padding:0; border-top:1px solid var(--line); }
-.layers li { display:grid; grid-template-columns:minmax(0,1fr) 122px; gap:8px; align-items:center; padding:6px 0; border-bottom:1px solid var(--line); }
-.layers span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-.layers li.off span { color:var(--mute); text-decoration:line-through; }
 footer { border-top:1px solid var(--line); padding:12px 16px; display:grid; gap:8px; }
 footer .row { margin:0; } footer .row button { flex:1; }
 main { position:relative; min-width:0; min-height:0; }
@@ -70,16 +65,9 @@ dialog h2 { font-size:18px; margin:0 0 14px; } dialog p { margin-top:10px; } dia
       <section>
         <h2>Co jest na rysunku</h2>
         <div class="seg" id="mode"><button data-v="plan">Rzut z góry</button><button data-v="front">Widok z przodu</button></div>
-        <div class="row" style="margin-top:10px"><label for="height" id="hLabel"></label><span><input type="text" inputmode="decimal" id="height"> m</span></div>
-        <div class="row"><label for="unit">Jednostka rysunku</label>
+        <div class="row" id="unitRow" style="margin-top:10px" hidden><label for="unit">Jednostka rysunku</label>
           <select id="unit"><option value="mm">milimetry</option><option value="cm">centymetry</option><option value="dm">decymetry</option><option value="m">metry</option><option value="in">cale</option><option value="ft">stopy</option></select></div>
       </section>
-      <section id="look" hidden>
-        <h2>Wygląd</h2>
-        <div class="row"><label for="color">Kolor konstrukcji</label><select id="color"></select></div>
-        <div class="row"><label for="glass">Szyby</label><select id="glass"></select></div>
-      </section>
-      <section><h2>Warstwy</h2><ul class="layers" id="layers"></ul></section>
     </div>
   </div>
   <footer>
