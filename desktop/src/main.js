@@ -3,13 +3,13 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { USDZExporter } from 'three/addons/exporters/USDZExporter.js';
 import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js';
 import { parseDxf, bounds, guessUnit, UNIT_M } from './dxf.js';
-import { buildModel, guessRoles, triangles, ROLES } from './build3d.js';
+import { buildModel, guessRoles, looksGlazed, triangles, ROLES, COLORS, GLASS } from './build3d.js';
 import { sampleDxf } from './sample.js';
 
 const $ = (id) => document.getElementById(id);
 const pl = (v, d = 2) => v.toFixed(d).replace('.', ',');
 const native = window.webkit?.messageHandlers?.save;
-const S = { doc: null, name: '', mode: 'plan', unit: 'mm', sure: true, roles: {}, guessed: null, heights: { plan: 2.6, front: 0.05 }, view: '3d', model: null, cam: null, measure: null };
+const S = { doc: null, name: '', mode: 'plan', unit: 'mm', sure: true, roles: {}, guessed: null, heights: { plan: 2.6, front: 0.05 }, color: 'neutral', glass: 'none', view: '3d', model: null, cam: null, measure: null };
 
 let toastT;
 function toast(msg) { $('toast').textContent = msg; $('toast').hidden = false; clearTimeout(toastT); toastT = setTimeout(() => { $('toast').hidden = true; }, 7000); }
@@ -26,6 +26,8 @@ function load(name, data) {
   const g = guessUnit(doc.headerUnit, Math.max(w, h));
   const big = Math.max(w, h) * UNIT_M[g.unit];
   Object.assign(S, { doc, name: name.replace(/\.dxf$/i, ''), unit: g.unit, sure: g.sure, heights: { plan: 2.6, front: 0.05 } });
+  const door = looksGlazed(doc.layers, S.name);
+  S.color = door ? 'black' : 'neutral'; S.glass = door ? 'clear' : 'none';
   // mały rysunek bez brył 3D to raczej drzwi lub mebel od przodu, a nie rzut
   setMode(big < 3.2 && !doc.layers.some((l) => l.tris.length) ? 'front' : 'plan', true);
   $('empty').hidden = true; $('panel').hidden = false; $('bar').hidden = false;
@@ -51,8 +53,8 @@ function refresh() {
   if (S.model) { scene.remove(S.model); S.model.children.forEach((m) => { m.geometry.dispose(); m.material.dispose(); }); }
   const shown = S.doc.layers.filter((l) => S.roles[l.name] !== 'hide');
   const b = bounds(shown.length ? shown : S.doc.layers);
-  S.model = buildModel(S.doc.layers, { scale: UNIT_M[S.unit], mode: S.mode, roles: S.roles, height: S.heights[S.mode], origin: [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2] });
-  S.model.traverse((o) => { o.castShadow = o.receiveShadow = true; });
+  S.model = buildModel(S.doc.layers, { scale: UNIT_M[S.unit], mode: S.mode, roles: S.roles, height: S.heights[S.mode], color: S.color, glass: S.glass, origin: [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2] });
+  S.model.traverse((o) => { o.castShadow = o.receiveShadow = !o.userData.glass; });
   scene.add(S.model);
   const has = S.model.children.length > 0;
   const s = has ? new THREE.Box3().setFromObject(S.model).getSize(new THREE.Vector3()) : new THREE.Vector3();
@@ -64,6 +66,7 @@ function refresh() {
   $('dimsHint').textContent = S.mode === 'plan' ? 'Długość i szerokość. Porównaj z projektem przed zapisem.' : 'Szerokość i wysokość. Porównaj z projektem przed zapisem.';
   $('hLabel').textContent = S.mode === 'plan' ? 'Wysokość ścian' : 'Grubość';
   $('unit').value = S.unit;
+  $('look').hidden = S.mode !== 'front'; $('color').value = S.color; $('glass').value = S.glass;
   for (const x of $('mode').children) x.setAttribute('aria-pressed', x.dataset.v === S.mode);
 
   const notes = [], big = Math.max(s.x, s.y, s.z);
@@ -259,6 +262,10 @@ $('sample').onclick = () => load('Przykładowe mieszkanie.dxf', sampleDxf());
 $('mode').onclick = (e) => { const v = e.target.dataset.v; if (v && v !== S.mode) setMode(v); };
 $('view').onclick = (e) => { if (e.target.dataset.v) setView(e.target.dataset.v); };
 $('unit').onchange = (e) => { S.unit = e.target.value; S.sure = true; refresh(); fit(); showLen(); };
+for (const [id, list] of [['color', COLORS], ['glass', GLASS]]) {
+  for (const [v, o] of Object.entries(list)) $(id).add(new Option(o.label, v));
+  $(id).onchange = (e) => { S[id] = e.target.value; refresh(); };
+}
 $('height').onchange = (e) => {
   const v = parseFloat(e.target.value.replace(',', '.'));
   if (v >= 0.001 && v <= 100) { S.heights[S.mode] = v; refresh(); } else toast('Podaj wartość w metrach, od 0,001 do 100.');

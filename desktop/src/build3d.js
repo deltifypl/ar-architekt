@@ -92,9 +92,9 @@ export function chain(paths, tol = 0.002) {
   return { loops, loose };
 }
 
-/** Obrys zewnętrzny + otwory (parzystość zagnieżdżenia). */
-export function regions(loops) {
-  const L = loops.map((p) => ({ p, a: Math.abs(area(p)) })).filter((l) => l.a > 1e-6).sort((x, y) => y.a - x.a);
+/** Drzewo zagnieżdżenia pętli, od największej; powtórzone pętle są odrzucane. loops: [{ p, ...dane }] */
+function nest(loops) {
+  const L = loops.map((l) => ({ ...l, a: Math.abs(area(l.p)) })).filter((l) => l.a > 1e-6).sort((x, y) => y.a - x.a);
   const uniq = L.filter((l, i) => !L.slice(0, i).some((k) => Math.abs(k.a - l.a) < 1e-6 && Math.hypot(k.p[0][0] - l.p[0][0], k.p[0][1] - l.p[0][1]) < 1e-3));
   uniq.forEach((l, i) => {
     // punkt tuż wewnątrz pętli: odporny na wspólne krawędzie
@@ -105,13 +105,68 @@ export function regions(loops) {
     l.parent = parents.at(-1);
     l.holes = [];
   });
+  return uniq;
+}
+
+/** Obrys zewnętrzny + otwory (parzystość zagnieżdżenia). */
+export function regions(loops) {
+  const uniq = nest(loops.map((p) => ({ p })));
   const out = uniq.filter((l) => l.depth % 2 === 0);
   uniq.filter((l) => l.depth % 2 === 1).forEach((l) => l.parent.holes.push(l));
-  return out.map((l) => {
-    const A = l.a - l.holes.reduce((s, h) => s + h.a, 0);
-    const P = perim(l.p) + l.holes.reduce((s, h) => s + perim(h.p), 0);
-    return { outer: l.p, holes: l.holes.map((h) => h.p), thickness: (2 * A) / P };
-  });
+  return out.map((l) => region(l, l.holes));
+}
+function region(l, holes) {
+  const A = l.a - holes.reduce((s, h) => s + h.a, 0);
+  const P = perim(l.p) + holes.reduce((s, h) => s + perim(h.p), 0);
+  return { outer: l.p, holes: holes.map((h) => h.p), thickness: (2 * A) / P };
+}
+
+export const COLORS = {
+  neutral: { label: 'Neutralny' },
+  black: { label: 'Czarna stal', color: 0x1d1e20, roughness: 0.5, metalness: 0.35 },
+  graphite: { label: 'Antracyt', color: 0x42474c, roughness: 0.5, metalness: 0.3 },
+  white: { label: 'Biały', color: 0xf1f1ee, roughness: 0.55, metalness: 0 },
+  oak: { label: 'Dąb', color: 0xb58a5c, roughness: 0.7, metalness: 0 },
+};
+export const GLASS = {
+  none: { label: 'Bez szyb' },
+  clear: { label: 'Przezroczyste', color: 0xdcebea, opacity: 0.18, roughness: 0.05 },
+  milk: { label: 'Mleczne', color: 0xf4f7f6, opacity: 0.8, roughness: 0.9 },
+  smoke: { label: 'Przydymione', color: 0x2c3033, opacity: 0.55, roughness: 0.05 },
+};
+const GLASS_T = 0.008;
+const GLASS_LAYER = /szyb|szk[lł]|glass|[sś]wiat[lł]o/i;
+const DOOR = /szpros|skrzyd|o[sś]cie[zż]|szyb|szk[lł]|glass|[sś]wiat[lł]o|drzwi|door|loft/i;
+/** Czy rysunek wygląda na przeszklone drzwi lub ściankę (nazwy warstw albo pliku). */
+export const looksGlazed = (layers, name = '') => DOOR.test(name) || layers.some((l) => !l.off && DOOR.test(l.name));
+
+/**
+ * Widok z przodu z szybami. Pętle wszystkich warstw tworzą jedno drzewo: ościeżnica → wnęka → skrzydło → pole szyby.
+ * Co drugi poziom to konstrukcja, a pomiędzy jest szyba albo pusta wnęka (gdy prawie całą zajmuje skrzydło).
+ * items: [{ idx, role, name, loops, loose }] → { solid: Map(idx → [region]), outline: Map(idx → [pętla]), glass: [region] }
+ */
+export function glaze(items, maxT) {
+  const solid = new Map(), outline = new Map(), glass = [];
+  const put = (m, k, v) => m.set(k, [...(m.get(k) ?? []), v]);
+  const lights = items.filter((i) => i.role !== 'solid' && GLASS_LAYER.test(i.name));
+  if (lights.length) { // warstwa „światło/szyby” wprost mówi, gdzie jest szkło; reszta to listwy na szybie
+    for (const i of lights) for (const r of regions(i.loops)) { glass.push(r); for (const p of [r.outer, ...r.holes]) put(outline, i.idx, p); }
+    for (const i of items) if (!lights.includes(i)) for (const r of regions(i.loops)) {
+      if (i.role === 'solid' || r.thickness <= maxT) put(solid, i.idx, r); else for (const p of [r.outer, ...r.holes]) put(outline, i.idx, p);
+    }
+    return { solid, outline, glass };
+  }
+  const all = nest(items.flatMap((i) => i.loops.map((p) => ({ p, idx: i.idx, role: i.role }))));
+  for (const l of all) if (l.parent) l.parent.holes.push(l);
+  for (const l of all) {
+    const r = region(l, l.holes);
+    if (l.depth % 2 === 0) {
+      if (l.role === 'solid' || r.thickness <= maxT) put(solid, l.idx, r);
+      else { put(outline, l.idx, l.p); glass.push(r); }
+    } else if (l.role === 'solid') put(solid, l.idx, r); // pole wypełnione na życzenie
+    else if (l.holes.reduce((s, h) => s + h.a, 0) < l.a / 2) glass.push(r);
+  }
+  return { solid, outline, glass };
 }
 
 function bar([x0, y0], [x1, y1], w, h) {
@@ -132,7 +187,7 @@ function extrude(r, h) {
 }
 
 /**
- * opts: { scale (jednostka → m), mode: 'plan'|'front', roles, height, origin:[x,y] (jednostki rysunku) }
+ * opts: { scale (jednostka → m), mode: 'plan'|'front', roles, height, origin:[x,y] (jednostki rysunku), color?, glass? }
  * Wynik: grupa w metrach, Y w górę, podstawa na y = 0, środek w x/z = 0.
  */
 export function buildModel(layers, opts) {
@@ -142,11 +197,18 @@ export function buildModel(layers, opts) {
   const maxT = mode === 'front' ? 0.25 : 0.8; // grubsza „ściana” to raczej obrys pomieszczenia
   const lineW = mode === 'front' ? 0.02 : 0.01;
   const [ox, oy] = opts.origin;
+  const toM = (l) => l.paths.map((p) => ({ closed: p.closed, pts: p.pts.map((q) => [(q[0] - ox) * scale, (q[1] - oy) * scale]) }));
+  const pane = mode === 'front' && GLASS[opts.glass]?.color !== undefined ? GLASS[opts.glass] : null;
+  const paint = mode === 'front' && COLORS[opts.color]?.color !== undefined ? COLORS[opts.color] : null;
+  const glazed = pane && glaze(layers.flatMap((l, idx) => {
+    const role = roles[l.name];
+    return role === 'wall' || role === 'solid' ? [{ idx, role, name: l.name, ...chain(toM(l)) }] : [];
+  }), maxT);
 
   layers.forEach((l, idx) => {
     const role = roles[l.name];
     if (!role || role === 'hide') return;
-    const paths = l.paths.map((p) => ({ closed: p.closed, pts: p.pts.map((q) => [(q[0] - ox) * scale, (q[1] - oy) * scale]) }));
+    const paths = toM(l);
     const geos = [];
     const h = role === 'lines' ? 0.004 : height;
     if (role === 'lines') {
@@ -156,7 +218,10 @@ export function buildModel(layers, opts) {
       }
     } else {
       const { loops, loose } = chain(paths);
-      for (const r of regions(loops)) {
+      if (glazed) {
+        for (const r of glazed.solid.get(idx) ?? []) geos.push(extrude(r, h));
+        for (const p of glazed.outline.get(idx) ?? []) p.forEach((a, i) => geos.push(bar(a, p[(i + 1) % p.length], lineW, h)));
+      } else for (const r of regions(loops)) {
         if (role === 'solid' || r.thickness <= maxT) geos.push(extrude(r, h));
         else for (const p of [r.outer, ...r.holes]) p.forEach((a, i) => geos.push(bar(a, p[(i + 1) % p.length], lineW, h)));
       }
@@ -180,7 +245,7 @@ export function buildModel(layers, opts) {
     if (mode === 'plan') geo.rotateX(-Math.PI / 2);
     geo.computeVertexNormals();
     const mat = new THREE.MeshStandardMaterial({
-      color: role === 'lines' ? 0x2f4858 : layerColor(idx, role), roughness: 0.85, metalness: 0,
+      color: role === 'lines' ? 0x2f4858 : paint?.color ?? layerColor(idx, role), roughness: paint?.roughness ?? 0.85, metalness: paint?.metalness ?? 0,
       side: l.tris.length ? THREE.DoubleSide : THREE.FrontSide,
     });
     const mesh = new THREE.Mesh(geo, mat);
@@ -188,6 +253,15 @@ export function buildModel(layers, opts) {
     mesh.userData.layer = l.name;
     group.add(mesh);
   });
+
+  if (glazed?.glass.length) {
+    const t = Math.min(GLASS_T, height / 2);
+    const geo = mergeGeometries(glazed.glass.map((r) => extrude(r, t).translate(0, 0, (height - t) / 2)), false);
+    const mesh = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color: pane.color, roughness: pane.roughness, metalness: 0, transparent: true, opacity: pane.opacity }));
+    mesh.name = 'szyby';
+    mesh.userData.glass = true;
+    group.add(mesh);
+  }
 
   if (group.children.length) {
     const b = new THREE.Box3().setFromObject(group), c = b.getCenter(new THREE.Vector3());

@@ -18,6 +18,14 @@ DXF → ściany 3D w skali 1:1 → USDZ (iPhone) albo GLB (Android). Działa bez
 - **Pełna bryła**: zamknięty obrys zawsze jest wypełniony (np. mebel).
 - **Linie płaskie**: rysunek na podłodze. **Ukryj**: warstwa pominięta.
 
+## Drzwi i ścianki ze szkłem
+W „Widoku z przodu” zamknięte obrysy wszystkich warstw tworzą jedno drzewo: ościeżnica → wnęka → skrzydło → pole szyby. Konstrukcja powstaje z jednego kawałka, a w polach staje szyba 8 mm.
+- Warstwa z polami szyb (np. SZPROSY) ma mieć zamknięte obrysy pól; szprosy to przestrzeń między nimi.
+- Warstwa o nazwie ze „szyba”, „szkło” lub „światło” jest w całości szybą, a pozostałe linie to listwy.
+- „Pełna bryła” na warstwie pól zamienia szyby w pełny panel.
+- „Wygląd”: kolor konstrukcji i rodzaj szyb. Stal i szkło włączają się same, gdy nazwa warstwy lub pliku wskazuje na drzwi.
+- Kolory są jednolite, bez rysunku drewna.
+
 ## Ograniczenia
 - Wspólna wysokość dla wszystkich ścian; otwory drzwiowe są do samej góry, bez nadproży. Okna trzeba mieć na rzucie jako przerwy.
 - Obsługiwane: LINE, LWPOLYLINE, POLYLINE, ARC, CIRCLE, ELLIPSE, SPLINE, INSERT, SOLID, 3DFACE i siatki. Opisy, wymiary i kreskowanie są pomijane.
