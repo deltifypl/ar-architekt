@@ -2,9 +2,8 @@ import Foundation
 import Network
 import CoreImage
 import AppKit
-import Security
 
-/// Mały serwer HTTP w sieci lokalnej: każdy pokazany model ma własny losowy adres (pamięta 20 ostatnich).
+/// Mały serwer HTTP dla telefonu: każdy pokazany model ma własny losowy adres (pamięta 20 ostatnich).
 /// Działa tylko, gdy aplikacja jest otwarta. Bez poprawnego tokenu zawsze odpowiada 404.
 final class ShareServer {
     struct Model { let name, dims: String; let usdz, glb, poster: Data; let front: Data? }
@@ -12,106 +11,61 @@ final class ShareServer {
 
     private let queue = DispatchQueue(label: "pl.ararchitekt.share")
     private var listener: NWListener?
-    private var secure: NWListener? // HTTPS: Safari daje dostęp do aparatu tylko na bezpiecznej stronie
-    private var secureIP = ""
     private var shares: [(token: String, files: [String: (type: String, data: Data, download: String?)])] = []
 
-    /// Zwraca adres dla telefonu (wywołanie zwrotne na głównym wątku).
+    private lazy var tunnel = Tunnel(queue: queue)
+
+    /// Oddaje adres dla telefonu na głównym wątku: publiczny przez tunel, a bez internetu lokalny (wtedy bez AR na żywo).
     func share(_ m: Model, done: @escaping (Result<URL, Error>) -> Void) {
         let finish: (Result<URL, Error>) -> Void = { r in DispatchQueue.main.async { done(r) } }
-        queue.async { [self] in startSecure { [self] in
-            guard let ip = Self.lanAddress() else {
-                return finish(.failure(Failure(errorDescription: "Mac nie jest połączony z Wi-Fi ani siecią kablową.")))
-            }
-            let token = (0..<18).map { _ in String(format: "%02x", UInt8.random(in: 0...255)) }.joined()
-            let ar = m.front == nil ? nil : self.secure?.port.map { "https://\(ip):\($0.rawValue)/\(token)/ar.html" }
-            guard let html = Self.page(m, ar: ar) else { return finish(.failure(Failure(errorDescription: "Brakuje pliku aplikacji. Zainstaluj ją ponownie."))) }
-            var files: [String: (type: String, data: Data, download: String?)] = [
-                "": ("text/html; charset=utf-8", Data(html.utf8), nil),
-                "model.usdz": ("model/vnd.usdz+zip", m.usdz, nil),
-                "model.glb": ("model/gltf-binary", m.glb, "model.glb"),
-                "podglad.png": ("image/png", m.poster, nil),
-            ]
-            if let f = m.front { files["przod.png"] = ("image/png", f, nil) }
-            if ar != nil, let u = Bundle.main.url(forResource: "ar", withExtension: "html"), let d = try? Data(contentsOf: u) { files["ar.html"] = ("text/html; charset=utf-8", d, nil) }
-            self.shares.append((token, files))
-            if self.shares.count > 20 { self.shares.removeFirst() }
-            let url = { (port: NWEndpoint.Port) in URL(string: "http://\(ip):\(port.rawValue)/\(token)/")! }
-            if let l = self.listener, let p = l.port { return finish(.success(url(p))) }
-            do {
-                let l = try NWListener(using: .tcp)
-                l.newConnectionHandler = { [weak self] c in self?.serve(c) }
-                l.stateUpdateHandler = { [weak self] s in
-                    switch s {
-                    case .ready: if let p = l.port { finish(.success(url(p))) }
-                    case .failed(let e): self?.listener = nil; finish(.failure(e))
-                    default: break
-                    }
+        queue.async { [self] in listen { [self] r in
+            guard case .success(let port) = r else { if case .failure(let e) = r { finish(.failure(e)) }; return }
+            tunnel.open(port: port) { [self] pub in
+                guard let base = pub ?? Self.lanAddress().flatMap({ URL(string: "http://\($0):\(port)") }) else {
+                    return finish(.failure(Failure(errorDescription: "Mac nie jest połączony z internetem ani siecią lokalną.")))
                 }
-                self.listener = l
-                l.start(queue: self.queue)
-            } catch { finish(.failure(error)) }
+                guard let html = Self.page(m, live: pub != nil && m.front != nil),
+                      let ar = Bundle.main.url(forResource: "ar.html", withExtension: "gz").flatMap({ try? Data(contentsOf: $0) }) else {
+                    return finish(.failure(Failure(errorDescription: "Brakuje pliku aplikacji. Zainstaluj ją ponownie.")))
+                }
+                var files: [String: (type: String, data: Data, download: String?)] = [
+                    "": ("text/html; charset=utf-8", Data(html.utf8), nil),
+                    "model.usdz": ("model/vnd.usdz+zip", m.usdz, nil),
+                    "model.glb": ("model/gltf-binary", m.glb, "model.glb"),
+                    "podglad.png": ("image/png", m.poster, nil),
+                ]
+                if let f = m.front { files["przod.png"] = ("image/png", f, nil); files["ar.html"] = ("text/html; charset=utf-8", ar, nil) }
+                let token = (0..<18).map { _ in String(format: "%02x", UInt8.random(in: 0...255)) }.joined()
+                shares.append((token, files))
+                if shares.count > 20 { shares.removeFirst() }
+                finish(.success(base.appendingPathComponent(token, isDirectory: true)))
+            }
         } }
+    }
+
+    private func listen(_ then: @escaping (Result<UInt16, Error>) -> Void) {
+        if let p = listener?.port { return then(.success(p.rawValue)) }
+        do {
+            let l = try NWListener(using: .tcp)
+            var waiting = true
+            l.newConnectionHandler = { [weak self] c in self?.serve(c) }
+            l.stateUpdateHandler = { [weak self] s in
+                switch s {
+                case .ready: if waiting, let p = l.port { waiting = false; then(.success(p.rawValue)) }
+                case .failed(let e): self?.listener = nil; if waiting { waiting = false; then(.failure(e)) }
+                default: break
+                }
+            }
+            listener = l
+            l.start(queue: queue)
+        } catch { then(.failure(error)) }
     }
 
     /// Pliki silnika AR z paczki aplikacji; tylko te trzy i tylko przy ważnym kodzie.
     private static func engine(_ path: String, known: Bool) -> (type: String, data: Data, download: String?)? {
         let types = ["xr/xr.js": "text/javascript; charset=utf-8", "xr/xr-slam.js": "text/javascript; charset=utf-8", "xr/LICENSE": "text/plain; charset=utf-8"]
-        guard known, let t = types[path], let d = try? Data(contentsOf: Bundle.main.bundleURL.appendingPathComponent("Contents/Resources/" + path), options: .mappedIfSafe) else { return nil }
+        guard known, let t = types[path], let d = try? Data(contentsOf: Bundle.main.bundleURL.appendingPathComponent("Contents/Resources/\(path).gz"), options: .mappedIfSafe) else { return nil }
         return (t, d, nil)
-    }
-
-    /// Uruchamia HTTPS (raz na adres IP). Gdy się nie uda, zostaje zwykła strona bez AR na żywo.
-    private func startSecure(_ then: @escaping () -> Void) {
-        guard let ip = Self.lanAddress() else { return then() }
-        if secure?.port != nil, secureIP == ip { return then() }
-        secure?.cancel(); secure = nil
-        guard let id = Self.identity(ip) else { return then() }
-        let tls = NWProtocolTLS.Options()
-        sec_protocol_options_set_local_identity(tls.securityProtocolOptions, id)
-        guard let l = try? NWListener(using: NWParameters(tls: tls)) else { return then() }
-        var waiting = true
-        let go = { if waiting { waiting = false; then() } }
-        l.newConnectionHandler = { [weak self] c in self?.serve(c) }
-        l.stateUpdateHandler = { [weak self] s in
-            switch s {
-            case .ready: self?.secureIP = ip; go()
-            case .failed, .cancelled: if self?.secure === l { self?.secure = nil }; go()
-            default: break
-            }
-        }
-        secure = l
-        l.start(queue: queue)
-    }
-
-    /// Własny certyfikat tego Maca. Zostaje na dysku, żeby telefon pytał o niego tylko raz; klucz trafia tylko do pamięci, nie do pęku kluczy.
-    private static func identity(_ ip: String) -> sec_identity_t? {
-        guard #available(macOS 15.0, *), let base = try? FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true) else { return nil }
-        let dir = base.appendingPathComponent("AR Architekt", isDirectory: true), p12 = dir.appendingPathComponent("https-\(ip).p12"), pass = "ar-architekt"
-        let fresh = (try? FileManager.default.attributesOfItem(atPath: p12.path)[.modificationDate] as? Date).map { $0.timeIntervalSinceNow > -300 * 86400 } ?? false
-        if !fresh {
-            let key = dir.appendingPathComponent("tmp.key").path, crt = dir.appendingPathComponent("tmp.crt").path, cfg = dir.appendingPathComponent("tmp.cnf").path
-            defer { for f in [key, crt, cfg] { try? FileManager.default.removeItem(atPath: f) } }
-            let conf = "[req]\ndistinguished_name=dn\nx509_extensions=v3\nprompt=no\n[dn]\nCN=AR Architekt\n[v3]\nsubjectAltName=IP:\(ip)\nbasicConstraints=critical,CA:FALSE\nkeyUsage=critical,digitalSignature,keyEncipherment\nextendedKeyUsage=serverAuth\n"
-            do {
-                try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
-                try conf.write(toFile: cfg, atomically: true, encoding: .utf8)
-            } catch { return nil }
-            guard openssl(["req", "-x509", "-newkey", "rsa:2048", "-nodes", "-sha256", "-days", "365", "-config", cfg, "-keyout", key, "-out", crt]),
-                  openssl(["pkcs12", "-export", "-inkey", key, "-in", crt, "-out", p12.path, "-passout", "pass:" + pass]) else { return nil }
-            try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: p12.path)
-        }
-        var out: CFArray?
-        let opt = [kSecImportExportPassphrase as String: pass, kSecImportToMemoryOnly as String: true] as [String: Any]
-        guard let d = try? Data(contentsOf: p12), SecPKCS12Import(d as CFData, opt as CFDictionary, &out) == errSecSuccess,
-              let i = (out as? [[String: Any]])?.first?[kSecImportItemIdentity as String] else { return nil }
-        return sec_identity_create(i as! SecIdentity)
-    }
-    private static func openssl(_ args: [String]) -> Bool {
-        let p = Process(); p.executableURL = URL(fileURLWithPath: "/usr/bin/openssl"); p.arguments = args
-        p.standardOutput = FileHandle.nullDevice; p.standardError = FileHandle.nullDevice
-        do { try p.run() } catch { return false }
-        p.waitUntilExit(); return p.terminationStatus == 0
     }
 
     private func serve(_ c: NWConnection) {
@@ -137,9 +91,10 @@ final class ShareServer {
         var status = "404 Not Found", type = "text/plain; charset=utf-8", body = Data("Ten kod QR jest nieaktualny. Pokaż nowy w aplikacji AR Architekt.".utf8), extra = ""
         if method == "GET" || method == "HEAD", parts.count == 3, let f = shares.first(where: { $0.token == parts[1] })?.files[parts[2]] ?? Self.engine(parts[2], known: shares.contains { $0.token == parts[1] }) {
             status = "200 OK"; type = f.type; body = f.data
+            if body.starts(with: [0x1f, 0x8b]) { extra = "Content-Encoding: gzip\r\n" } // spakowane przy budowaniu
             if let n = f.download { extra = "Content-Disposition: attachment; filename=\"\(n)\"\r\n" }
         }
-        let head = "HTTP/1.1 \(status)\r\nContent-Type: \(type)\r\nContent-Length: \(body.count)\r\n\(extra)Cache-Control: no-store\r\nX-Robots-Tag: noindex\r\nX-Content-Type-Options: nosniff\r\nConnection: close\r\n\r\n"
+        let head = "HTTP/1.1 \(status)\r\nContent-Type: \(type)\r\nContent-Length: \(body.count)\r\n\(extra)Cache-Control: \(parts.last?.hasPrefix("xr/") == true && status.hasPrefix("200") ? "public, max-age=86400" : "no-store")\r\nX-Robots-Tag: noindex\r\nReferrer-Policy: no-referrer\r\nX-Content-Type-Options: nosniff\r\nConnection: close\r\n\r\n"
         c.send(content: Data(head.utf8) + (method == "HEAD" ? Data() : body), contentContext: .finalMessage, isComplete: true,
                completion: .contentProcessed { _ in c.cancel() })
     }
@@ -171,13 +126,13 @@ final class ShareServer {
         return NSBitmapImageRep(ciImage: img).representation(using: .png, properties: [:])
     }
 
-    private static func page(_ m: Model, ar: String?) -> String? {
+    private static func page(_ m: Model, live: Bool) -> String? {
         func esc(_ s: String) -> String {
             s.replacingOccurrences(of: "&", with: "&amp;").replacingOccurrences(of: "<", with: "&lt;").replacingOccurrences(of: "\"", with: "&quot;")
         }
         guard let u = Bundle.main.url(forResource: "telefon", withExtension: "html"), let t = try? String(contentsOf: u, encoding: .utf8) else { return nil }
         // nazwa na końcu, żeby jej treść nie była już podmieniana
-        return t.replacingOccurrences(of: "{{AR}}", with: ar ?? "").replacingOccurrences(of: "{{AR_UKRYTY}}", with: ar == nil ? "hidden" : "")
+        return t.replacingOccurrences(of: "{{AR_UKRYTY}}", with: live ? "" : "hidden")
             .replacingOccurrences(of: "{{PRZOD}}", with: m.front == nil ? "hidden" : "")
             .replacingOccurrences(of: "{{WYMIARY}}", with: esc(m.dims)).replacingOccurrences(of: "{{NAZWA}}", with: esc(m.name))
     }

@@ -101,7 +101,7 @@ const engine = new Promise((ok, no) => {
   if (window.XR8) return ok();
   addEventListener('xrloaded', () => ok(), { once: true });
   $('xr').addEventListener('error', () => no(new Error('nie wczytał się silnik AR')));
-  setTimeout(() => no(new Error('silnik AR nie odpowiada')), 60000);
+  setTimeout(() => no(new Error('silnik AR nie odpowiada')), 120000);
 });
 const model = new GLTFLoader().loadAsync('model.glb').then(({ scene: m }) => {
   const b = new THREE.Box3().setFromObject(m); width = b.max.x - b.min.x;
@@ -110,7 +110,7 @@ const model = new GLTFLoader().loadAsync('model.glb').then(({ scene: m }) => {
 engine.catch(() => {}); model.catch(() => {});
 let ready = false;
 $('go').onclick = async () => {
-  $('go').disabled = true; $('go').textContent = 'Uruchamiam…'; $('msg').hidden = true;
+  $('go').disabled = true; $('go').textContent = 'Wczytuję AR…'; $('msg').hidden = true;
   try {
     // iPhone pyta o czujniki ruchu tylko bezpośrednio po stuknięciu
     const ask = [window.DeviceMotionEvent, window.DeviceOrientationEvent].filter((E) => E?.requestPermission).map((E) => E.requestPermission());

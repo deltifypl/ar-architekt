@@ -244,6 +244,9 @@ window.shareQR = shareQR;
 window.onShared = (r) => {
   if (r.error || !r.qr) { $('qrBox').close(); toast(r.error || 'Nie udało się utworzyć kodu QR.'); return; }
   $('qrImg').src = `data:image/png;base64,${r.qr}`; $('qrName').textContent = `${S.name}, ${$('dims').textContent}`; $('qrUrl').textContent = r.url;
+  $('qrInfo').textContent = r.url.startsWith('https:')
+    ? 'Link działa też poza Twoim Wi-Fi, dopóki aplikacja jest otwarta. Model zobaczy każdy, kto go dostanie.'
+    : 'Nie udało się połączyć z internetem, więc telefon musi być w tym samym Wi-Fi. Ustawianie na żywo jest wyłączone.';
   $('qrWait').hidden = true; $('qrOk').hidden = false;
 };
 

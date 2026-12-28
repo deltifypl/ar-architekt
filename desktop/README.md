@@ -35,7 +35,8 @@ Strona z kodu QR otwiera `src/ar.html` przez HTTPS: aparat na żywo, dwa dolne r
 - Śledzenie ruchu: `@8thwall/engine-binary` 1.0.0 (Niantic Spatial, zamknięty kod, własna licencja). Nie jest w repo, pobiera go `npm ci`. Kopiujemy tylko `xr.js`, `xr-slam.js` i `LICENSE`, bez zmian.
 - **Licencja:** niedozwolone w płatnym produkcie, którego wartość wynika głównie z silnika; właściciel może ją wypowiedzieć z 5-dniowym terminem. Przed sprzedażą do sprawdzenia przez prawnika.
 - Skala świata nie jest znana, więc odległość rogów przyjmujemy za szerokość drzwi. To nie jest pomiar.
-- HTTPS: własny certyfikat Maca w `~/Library/Application Support/AR Architekt`, dlatego telefon pokazuje ostrzeżenie. Wymaga macOS 15.
+- HTTPS: tunel Cloudflare (`macos/Tunnel.swift`, `cloudflared` 2026.12.2, Apache 2.0). Startuje przy pierwszym kodzie QR i kończy się razem z aplikacją. Adres jest publiczny dla każdego, kto ma link; bez internetu zostaje adres w Wi-Fi, bez AR na żywo.
+- Darmowy tunel służy do testów (bez gwarancji działania). Dla klientów potrzebny będzie stały hosting.
 
 ## Ograniczenia
 - Wspólna wysokość dla wszystkich ścian; otwory drzwiowe są do samej góry, bez nadproży. Okna trzeba mieć na rzucie jako przerwy.

@@ -58,3 +58,9 @@ SOFTWARE.
 Copyright © 2026 Niantic Spatial, Inc. All rights reserved.
 Używany w oryginalnej postaci na licencji XR Engine License Agreement, bez żadnych gwarancji:
 https://github.com/8thwall/engine/blob/main/LICENSE
+
+
+----------------------------------------------------------------------
+cloudflared 2026.12.2 (tunel dla kodu QR)
+Copyright Cloudflare, Inc. Licencja Apache License 2.0:
+https://github.com/cloudflare/cloudflared/blob/master/LICENSE

@@ -8,8 +8,8 @@ APP="dist/AR Architekt.app"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp dist/index.html "$APP/Contents/Resources/index.html"
 cp macos/telefon.html "$APP/Contents/Resources/telefon.html"
-cp dist/ar.html "$APP/Contents/Resources/ar.html"
-rm -rf "$APP/Contents/Resources/xr" && cp -R dist/xr "$APP/Contents/Resources/xr"
+rm -rf "$APP/Contents/Resources/xr" "$APP/Contents/Resources/ar.html" && mkdir "$APP/Contents/Resources/xr"
+for f in ar.html xr/xr.js xr/xr-slam.js xr/LICENSE; do gzip -9nc "dist/$f" > "$APP/Contents/Resources/$f.gz"; done
 cat > "$APP/Contents/Info.plist" <<'PL'
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -31,6 +31,22 @@ cat > "$APP/Contents/Info.plist" <<'PL'
 </dict></array>
 </dict></plist>
 PL
-swiftc -O -target "$(uname -m)-apple-macos14.0" macos/main.swift macos/ShareServer.swift -o "$APP/Contents/MacOS/ARArchitekt"
+swiftc -O -target "$(uname -m)-apple-macos14.0" macos/main.swift macos/ShareServer.swift macos/Tunnel.swift -o "$APP/Contents/MacOS/ARArchitekt"
+# tunel dla kodu QR: przypięta wersja, sprawdzona suma i podpis Cloudflare
+CF="cloudflared-darwin-$(uname -m | sed s/x86_64/amd64/)"
+case "$CF" in
+  *arm64) SUM=9a01239dc2fbdb1af4b7ea7230db612069ae2e6a2ca4466ee70e18b04b7156e3 ;;
+  *) SUM=f64432dc7b116f78f70853900cc2bb2fd8bc2d9b38acd704b23dcdce2cacfa97 ;;
+esac
+if ! [ -x node_modules/.cloudflared/cloudflared ]; then
+  T=$(mktemp -d)
+  curl -fsSL -o "$T/cf.tgz" "https://github.com/cloudflare/cloudflared/releases/download/2026.12.2/$CF.tgz"
+  echo "$SUM  $T/cf.tgz" | shasum -a 256 -c - >/dev/null
+  tar xzf "$T/cf.tgz" -C "$T" cloudflared
+  mkdir -p node_modules/.cloudflared && mv "$T/cloudflared" node_modules/.cloudflared/
+  rm -r "$T"
+fi
+codesign --verify --strict -R '=anchor apple generic and certificate leaf[subject.OU] = "68WVV388M8"' node_modules/.cloudflared/cloudflared
+cp node_modules/.cloudflared/cloudflared "$APP/Contents/Resources/cloudflared"
 codesign --force --sign - "$APP"
 echo "Gotowe: $PWD/$APP"
