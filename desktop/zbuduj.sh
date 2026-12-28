@@ -2,12 +2,14 @@
 # Buduje „AR Architekt.app” (Mac) i dist/index.html (Windows/dowolna przeglądarka).
 set -euo pipefail
 cd "$(dirname "$0")"
-[ -d node_modules ] || npm ci --no-fund --no-audit
+[ -d node_modules/@8thwall/engine-binary ] || npm ci --no-fund --no-audit
 npm run -s build
 APP="dist/AR Architekt.app"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp dist/index.html "$APP/Contents/Resources/index.html"
 cp macos/telefon.html "$APP/Contents/Resources/telefon.html"
+cp dist/ar.html "$APP/Contents/Resources/ar.html"
+rm -rf "$APP/Contents/Resources/xr" && cp -R dist/xr "$APP/Contents/Resources/xr"
 cat > "$APP/Contents/Info.plist" <<'PL'
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">

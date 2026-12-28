@@ -30,6 +30,13 @@ Strona z kodu QR (`macos/telefon.html`) dla widoków z przodu ma przycisk „Wst
 - Drzwi są rozciągane do wskazanych rogów, więc zdjęcie nie sprawdza, czy wymiar pasuje.
 - To płaski obraz drzwi od przodu: przy zdjęciu z dużego kąta nie widać grubości ramy.
 
+## Ustawianie w otworze na żywo (próba)
+Strona z kodu QR otwiera `src/ar.html` przez HTTPS: aparat na żywo, dwa dolne rogi otworu wskazane krzyżykiem, drzwi między nimi, poprawianie palcem.
+- Śledzenie ruchu: `@8thwall/engine-binary` 1.0.0 (Niantic Spatial, zamknięty kod, własna licencja). Nie jest w repo, pobiera go `npm ci`. Kopiujemy tylko `xr.js`, `xr-slam.js` i `LICENSE`, bez zmian.
+- **Licencja:** niedozwolone w płatnym produkcie, którego wartość wynika głównie z silnika; właściciel może ją wypowiedzieć z 5-dniowym terminem. Przed sprzedażą do sprawdzenia przez prawnika.
+- Skala świata nie jest znana, więc odległość rogów przyjmujemy za szerokość drzwi. To nie jest pomiar.
+- HTTPS: własny certyfikat Maca w `~/Library/Application Support/AR Architekt`, dlatego telefon pokazuje ostrzeżenie. Wymaga macOS 15.
+
 ## Ograniczenia
 - Wspólna wysokość dla wszystkich ścian; otwory drzwiowe są do samej góry, bez nadproży. Okna trzeba mieć na rzucie jako przerwy.
 - Obsługiwane: LINE, LWPOLYLINE, POLYLINE, ARC, CIRCLE, ELLIPSE, SPLINE, INSERT, SOLID, 3DFACE i siatki. Opisy, wymiary i kreskowanie są pomijane.

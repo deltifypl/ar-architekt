@@ -1,9 +1,15 @@
 // Składa całość w jeden plik HTML działający bez internetu.
 import { build } from 'esbuild';
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-const r = await build({ entryPoints: ['src/main.js'], bundle: true, minify: true, format: 'iife', charset: 'utf8', write: false, target: ['safari17', 'chrome115'] });
-const js = r.outputFiles[0].text.replace(/<\/script/gi, '<\\/script');
+import { cpSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+const pack = (entry) => build({ entryPoints: [entry], bundle: true, minify: true, format: 'iife', charset: 'utf8', write: false, target: ['safari17', 'chrome115'] });
+const code = (r) => r.outputFiles[0].text.replace(/<\/script/gi, '<\\/script');
+const js = code(await pack('src/main.js')), ar = code(await pack('src/ar.js'));
 const lic = readFileSync('../LICENCJE-BIBLIOTEK.txt', 'utf8').replace(/&/g, '&amp;').replace(/</g, '&lt;');
 mkdirSync('dist', { recursive: true });
 writeFileSync('dist/index.html', readFileSync('src/index.html', 'utf8').replace('/*LICENCJE*/', () => lic).replace('/*APP*/', () => js));
+writeFileSync('dist/ar.html', readFileSync('src/ar.html', 'utf8').replace('/*APP*/', () => ar));
+// silnik AR w oryginalnej postaci, razem z licencją (tylko śledzenie pokoju, bez twarzy i nieba)
+const xr = 'node_modules/@8thwall/engine-binary/dist/';
+mkdirSync('dist/xr', { recursive: true });
+for (const f of ['xr.js', 'xr-slam.js', 'LICENSE']) cpSync(xr + f, 'dist/xr/' + f);
 console.log(`dist/index.html ${(js.length / 1024) | 0} kB`);
