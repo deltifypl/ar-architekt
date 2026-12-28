@@ -27,6 +27,7 @@ cat > "$APP/Contents/Info.plist" <<PL
 <key>CFBundleDevelopmentRegion</key><string>pl</string>
 <key>LSMinimumSystemVersion</key><string>14.0</string>
 <key>NSLocalNetworkUsageDescription</key><string>Telefon pobiera model z tego Maca przez Wi-Fi po zeskanowaniu kodu QR.</string>
+<key>NSBluetoothAlwaysUsageDescription</key><string>Dalmierz laserowy przesyła zmierzone wymiary otworu do tej aplikacji.</string>
 <key>NSHighResolutionCapable</key><true/>
 <key>CFBundleDocumentTypes</key><array><dict>
 <key>CFBundleTypeName</key><string>Rysunek DXF</string>
@@ -36,7 +37,7 @@ cat > "$APP/Contents/Info.plist" <<PL
 </dict></array>
 </dict></plist>
 PL
-swiftc -O -target "$(uname -m)-apple-macos14.0" macos/main.swift macos/ShareServer.swift macos/Tunnel.swift -o "$APP/Contents/MacOS/ARArchitekt"
+swiftc -O -target "$(uname -m)-apple-macos14.0" macos/main.swift macos/ShareServer.swift macos/Tunnel.swift macos/Dalmierz.swift macos/DalmierzRamki.swift -o "$APP/Contents/MacOS/ARArchitekt"
 # tunel dla kodu QR: przypięta wersja, sprawdzona suma i podpis Cloudflare
 CF="cloudflared-darwin-$(uname -m | sed s/x86_64/amd64/)"
 case "$CF" in

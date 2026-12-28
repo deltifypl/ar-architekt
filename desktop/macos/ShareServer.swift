@@ -11,7 +11,9 @@ final class ShareServer {
 
     private let queue = DispatchQueue(label: "pl.ararchitekt.share")
     private var listener: NWListener?
-    private var shares: [(token: String, files: [String: (type: String, data: Data, download: String?)])] = []
+    /// Pomiar otworu z telefonu (nazwa rysunku, szerokość i wysokość w mm), wołane na głównym wątku.
+    var naPomiar: (String, Int, Int) -> Void = { _, _, _ in }
+    private var shares: [(token: String, name: String, files: [String: (type: String, data: Data, download: String?)])] = []
 
     private lazy var tunnel = Tunnel(queue: queue)
 
@@ -36,7 +38,7 @@ final class ShareServer {
                 ]
                 if let f = m.front { files["przod.png"] = ("image/png", f, nil); files["ar.html"] = ("text/html; charset=utf-8", ar, nil) }
                 let token = (0..<18).map { _ in String(format: "%02x", UInt8.random(in: 0...255)) }.joined()
-                shares.append((token, files))
+                shares.append((token, m.name, files))
                 if shares.count > 20 { shares.removeFirst() }
                 finish(.success(base.appendingPathComponent(token, isDirectory: true)))
             }
@@ -103,6 +105,14 @@ final class ShareServer {
         let method = line.first ?? "", path = line.count > 1 ? line[1].split(separator: "?").first.map(String.init) ?? "" : ""
         let parts = path.split(separator: "/", maxSplits: 2, omittingEmptySubsequences: false).map(String.init) // "", token, plik
         if method == "GET", parts.count == 3, parts[2] == "diag", shares.contains(where: { $0.token == parts[1] }), line.count > 1 { Self.note(String(line[1])) }
+        if method == "GET", parts.count == 3, parts[2] == "pomiar", let s = shares.first(where: { $0.token == parts[1] }), line.count > 1,
+           let q = URLComponents(string: String(line[1]))?.queryItems,
+           let w = q.first(where: { $0.name == "s" })?.value.flatMap({ Int($0) }), let h = q.first(where: { $0.name == "w" })?.value.flatMap({ Int($0) }),
+           (100...30000).contains(w), (100...30000).contains(h) {
+            DispatchQueue.main.async { [self] in naPomiar(s.name, w, h) }
+            c.send(content: Data("HTTP/1.1 204 No Content\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n".utf8), contentContext: .finalMessage, isComplete: true, completion: .contentProcessed { _ in c.cancel() })
+            return
+        }
         var status = "404 Not Found", type = "text/plain; charset=utf-8", body = Data("Ten link już nie działa. Poproś o nowy.".utf8), extra = ""
         if method == "GET" || method == "HEAD", parts.count == 3, let f = shares.first(where: { $0.token == parts[1] })?.files[parts[2]] ?? Self.engine(parts[2], known: shares.contains { $0.token == parts[1] }) {
             status = "200 OK"; type = f.type; body = f.data

@@ -14,12 +14,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
     var ready = false
     var pending: URL?
     let server = ShareServer()
+    let dalmierz = Dalmierz()
 
     func applicationDidFinishLaunching(_ n: Notification) {
         let conf = WKWebViewConfiguration()
         conf.userContentController.add(self, name: "save")
         web = WKWebView(frame: .zero, configuration: conf)
         web.uiDelegate = self
+        dalmierz.naPomiar = { [weak self] m in self?.js("window.onPomiar(r)", ["mm": (m * 1000).rounded()]) }
+        dalmierz.naStan = { [weak self] s in
+            var r: [String: Any] = [:]
+            switch s {
+            case .szukam: r = ["stan": "szukam"]
+            case .lacze(let n): r = ["stan": "lacze", "nazwa": n]
+            case .gotowy(let n): r = ["stan": "gotowy", "nazwa": n]
+            case .wylaczony: r = ["stan": "wylaczony"]
+            case .blad(let t): r = ["stan": "blad", "tekst": t]
+            }
+            self?.js("window.onDalmierz(r)", r)
+        }
+        server.naPomiar = { [weak self] name, w, h in self?.js("window.onPomiarAR(r)", ["name": name, "szer": w, "wys": h]) }
         web.navigationDelegate = self
         window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1240, height: 800),
                           styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
@@ -45,6 +59,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
         if ready { send(u) } else { pending = u }
     }
 
+    private func js(_ kod: String, _ r: [String: Any]) { web.callAsyncJavaScript(kod, arguments: ["r": r], in: nil, in: .page, completionHandler: nil) }
+
     private func send(_ url: URL) {
         guard let data = try? Data(contentsOf: url) else { return }
         web.callAsyncJavaScript("window.openDxfBase64(name, data)",
@@ -67,6 +83,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
             return
         }
         if action == "share" { return share(b) }
+        if action == "dalmierz" { return b["wlacz"] as? Bool == true ? dalmierz.polacz() : dalmierz.rozlacz() }
         guard let raw = b["name"] as? String, let s = b["data"] as? String, let data = Data(base64Encoded: s) else { return }
         let name = raw.replacingOccurrences(of: "/", with: "-")
         if action == "airdrop" {

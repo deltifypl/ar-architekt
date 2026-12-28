@@ -33,6 +33,10 @@ button.main:hover:not(:disabled) { background:color-mix(in srgb, var(--acc) 88%,
 select { border:1px solid var(--line); background:var(--bg); border-radius:8px; min-height:34px; padding:5px 8px; min-width:0; }
 .row { display:flex; gap:8px; align-items:center; justify-content:space-between; }
 #unitRow { margin-top:12px; }
+.pola { display:grid; grid-template-columns:1fr 1fr; gap:10px; } .pola label { font-size:13px; color:var(--mute); } .pola span { display:flex; align-items:center; gap:6px; margin-top:4px; }
+.pola input { width:100%; min-width:0; min-height:36px; border:1px solid var(--line); border-radius:8px; background:var(--bg); color:var(--ink); padding:5px 10px; font-size:16px; font-variant-numeric:tabular-nums; } .pola input.cel { border-color:var(--acc); box-shadow:0 0 0 1px var(--acc); } .pola input[aria-invalid=true] { border-color:var(--warn); }
+#luz { margin-top:10px; font-weight:600; } #luz.zle { background:var(--warn-bg); color:var(--warn); border-radius:8px; padding:10px 12px; }
+#dal { width:100%; margin-top:12px; } #dalStan { margin-top:8px; }
 .seg { display:flex; border:1px solid var(--line); border-radius:9px; padding:2px; background:var(--bg); }
 .seg button { flex:1; border:0; background:none; min-height:30px; padding:4px 10px; border-radius:7px; white-space:nowrap; }
 .seg button[aria-pressed=true] { background:var(--panel); box-shadow:0 0 0 1px var(--line); font-weight:600; }
@@ -91,6 +95,13 @@ dialog h2 { font-size:19px; letter-spacing:-.01em; margin:0 0 16px; } #qrBox .ro
         <div class="seg" id="mode"><button data-v="plan">Rzut z góry</button><button data-v="front">Widok z przodu</button></div>
         <div class="row" id="unitRow" hidden><label for="unit">Jednostka rysunku</label>
           <select id="unit"><option value="mm">milimetry</option><option value="cm">centymetry</option><option value="dm">decymetry</option><option value="m">metry</option><option value="in">cale</option><option value="ft">stopy</option></select></div>
+      </section>
+      <section id="otwor" hidden>
+        <h2>Otwór u klienta</h2>
+        <div class="pola"><label>Szerokość<span><input id="szer" inputmode="decimal" autocomplete="off" placeholder="np. 920"> mm</span></label><label>Wysokość<span><input id="wys" inputmode="decimal" autocomplete="off" placeholder="np. 2110"> mm</span></label></div>
+        <p id="luz" role="status" hidden></p>
+        <button id="dal" hidden>Połącz dalmierz</button>
+        <p class="mute" id="dalStan" role="status">Zmierz w kilku miejscach i wpisz najmniejszy wymiar.</p>
       </section>
     </div>
   </div>

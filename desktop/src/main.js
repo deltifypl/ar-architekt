@@ -5,6 +5,7 @@ import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js';
 import { parseDxf, bounds, guessUnit, UNIT_M } from './dxf.js';
 import { buildModel, guessMode, guessRoles, looksGlazed, triangles, HEIGHT } from './build3d.js';
 import { sampleDxf } from './sample.js';
+import { luz, naMm } from './otwor.js';
 
 const $ = (id) => document.getElementById(id);
 const pl = (v, d = 2) => v.toFixed(d).replace('.', ',');
@@ -26,6 +27,7 @@ function load(name, data) {
   const g = guessUnit(doc.headerUnit, Math.max(w, h));
   const big = Math.max(w, h) * UNIT_M[g.unit];
   Object.assign(S, { doc, name: name.replace(/\.dxf$/i, ''), unit: g.unit, sure: g.sure });
+  $('szer').value = $('wys').value = ''; cel('szer');
   S.door = looksGlazed(doc.layers, S.name);
   setMode(guessMode(doc.layers, big), true);
   $('empty').hidden = $('steps').hidden = true; $('panel').hidden = $('save').hidden = false; $('qr').hidden = !native; $('bar').hidden = false;
@@ -58,6 +60,7 @@ function refresh() {
   const tri = triangles(S.model);
   const dw = (b[2] - b[0]) * UNIT_M[S.unit], dh = (b[3] - b[1]) * UNIT_M[S.unit]; // wymiar z rysunku, bez grubości linii
 
+  S.rys = has && { szer: dw * 1000, wys: dh * 1000 }; $('otwor').hidden = S.mode !== 'front' || !has; porownaj();
   $('name').textContent = `${S.name}.dxf`;
   $('dims').textContent = !has ? 'Brak widocznych warstw' : `${pl(dw)} × ${pl(dh)} m`;
   $('dimsHint').textContent = S.mode === 'plan' ? 'Długość i szerokość. Porównaj z projektem przed zapisem.' : 'Szerokość i wysokość. Porównaj z projektem przed zapisem.';
@@ -250,6 +253,38 @@ window.onShared = (r) => {
   $('qrInfo').classList.toggle('warn', !r.url.startsWith('https:'));
   $('qrWait').hidden = true; $('qrOk').hidden = false; $('qrCopy').disabled = false;
 };
+
+// ---------- otwór u klienta: wpisany, z dalmierza (Bluetooth) albo z telefonu
+let pole = 'szer', dal = 'wylaczony';
+const PODPOWIEDZ = 'Zmierz w kilku miejscach i wpisz najmniejszy wymiar.';
+function cel(id) { pole = id; for (const k of ['szer', 'wys']) $(k).classList.toggle('cel', dal === 'gotowy' && k === id); }
+function porownaj() {
+  const o = {}; for (const k of ['szer', 'wys']) { const t = $(k).value.trim(); o[k] = t ? naMm(t) : null; $(k).setAttribute('aria-invalid', !!t && o[k] == null); }
+  const w = S.rys && luz(S.rys, o); $('luz').hidden = !w; if (w) { $('luz').textContent = w.tekst; $('luz').classList.toggle('zle', !w.ok); }
+}
+for (const k of ['szer', 'wys']) {
+  $(k).oninput = porownaj; $(k).onfocus = () => cel(k);
+  $(k).onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); $(k === 'szer' ? 'wys' : 'szer').focus(); } }; // dalmierz udający klawiaturę kończy wpis Enterem
+  $(k).onchange = () => { const v = naMm($(k).value); if (v != null) $(k).value = v; porownaj(); };
+}
+window.onPomiar = ({ mm }) => {
+  if ($('otwor').hidden) { toast(`Dalmierz: ${mm} mm. Otwórz rysunek w widoku z przodu, żeby wpisać wymiar.`); return; }
+  $(pole).value = mm; porownaj(); const byl = pole; cel(pole === 'szer' ? 'wys' : 'szer');
+  if (document.activeElement === $(byl)) $(pole).focus();
+};
+window.onPomiarAR = ({ name, szer, wys }) => {
+  if (name !== S.name || $('otwor').hidden) { toast(`Pomiar z telefonu dla „${name}”: ${szer} × ${wys} mm.`); return; }
+  $('szer').value = szer; $('wys').value = wys; porownaj(); toast('Wpisano pomiar z telefonu. Przed zamówieniem sprawdź go miarką albo dalmierzem.');
+};
+window.onDalmierz = ({ stan, nazwa, tekst }) => {
+  dal = stan; const praca = stan === 'szukam' || stan === 'lacze';
+  $('dal').textContent = stan === 'gotowy' ? 'Rozłącz dalmierz' : praca ? 'Przerwij' : 'Połącz dalmierz';
+  $('dalStan').textContent = stan === 'szukam' ? 'Szukam dalmierza. Włącz w nim Bluetooth.' : stan === 'lacze' ? `Łączę: ${nazwa}. Jeśli zgasł, włącz go.`
+    : stan === 'gotowy' ? `${nazwa} połączony. Pomiar trafi do zaznaczonego pola.` : stan === 'blad' ? tekst : PODPOWIEDZ;
+  cel(pole);
+};
+$('dal').hidden = !native;
+$('dal').onclick = () => native.postMessage({ action: 'dalmierz', wlacz: dal === 'wylaczony' || dal === 'blad' });
 
 // ---------- zdarzenia
 $('qrCopy').onclick = () => { // strona z pliku nie ma navigator.clipboard
