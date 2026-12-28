@@ -246,7 +246,7 @@ window.onShared = (r) => {
   $('qrImg').src = `data:image/png;base64,${r.qr}`; $('qrName').textContent = `${S.name}, ${$('dims').textContent}`; $('qrUrl').textContent = r.url;
   $('qrInfo').textContent = r.url.startsWith('https:')
     ? 'Link działa też poza Twoim Wi-Fi, dopóki aplikacja jest otwarta. Model zobaczy każdy, kto go dostanie.'
-    : 'Nie udało się połączyć z internetem, więc telefon musi być w tym samym Wi-Fi. Ustawianie na żywo jest wyłączone.';
+    : 'Publiczny adres jest chwilowo niedostępny, więc telefon musi być w tym samym Wi-Fi, a ustawianie na żywo jest wyłączone. Spróbuj ponownie za kilka minut.';
   $('qrWait').hidden = true; $('qrOk').hidden = false;
 };
 

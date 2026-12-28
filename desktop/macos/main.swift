@@ -29,7 +29,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
         if !selfTesting { window.makeKeyAndOrderFront(nil) }
         let html = Bundle.main.url(forResource: "index", withExtension: "html")!
         web.loadFileURL(html, allowingReadAccessTo: html.deletingLastPathComponent())
-        if !selfTesting { NSApp.activate(ignoringOtherApps: true) }
+        if !selfTesting { NSApp.activate(ignoringOtherApps: true); server.warmUp() }
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ s: NSApplication) -> Bool { true }

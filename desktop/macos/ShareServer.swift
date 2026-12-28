@@ -43,6 +43,9 @@ final class ShareServer {
         } }
     }
 
+    /// Otwiera tunel zawczasu, żeby kod QR pojawiał się od razu. Bez pokazanego modelu każdy adres daje 404.
+    func warmUp() { queue.async { [self] in listen { [self] r in if case .success(let port) = r { tunnel.open(port: port) { _ in } } } } }
+
     private func listen(_ then: @escaping (Result<UInt16, Error>) -> Void) {
         if let p = listener?.port { return then(.success(p.rawValue)) }
         do {
