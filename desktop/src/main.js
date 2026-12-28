@@ -28,7 +28,7 @@ function load(name, data) {
   Object.assign(S, { doc, name: name.replace(/\.dxf$/i, ''), unit: g.unit, sure: g.sure });
   S.door = looksGlazed(doc.layers, S.name);
   setMode(guessMode(doc.layers, big), true);
-  $('empty').hidden = true; $('panel').hidden = false; $('bar').hidden = false;
+  $('empty').hidden = $('steps').hidden = true; $('panel').hidden = $('save').hidden = false; $('qr').hidden = !native; $('bar').hidden = false;
   setView('3d'); fit();
 }
 async function openFile(f) {
@@ -232,7 +232,7 @@ function frontPng() {
   return png;
 }
 async function shareQR() {
-  $('qrWait').hidden = false; $('qrOk').hidden = true; $('qrUrl').textContent = '';
+  $('qrWait').hidden = false; $('qrOk').hidden = true; $('qrUrl').textContent = ''; $('qrCopy').disabled = true; $('qrCopy').textContent = 'Kopiuj link';
   if (!$('qrBox').open) $('qrBox').showModal();
   try {
     const cam = S.cam, usdz = await exportBytes('usdz'), glb = await exportBytes('glb'), png = poster();
@@ -245,14 +245,20 @@ window.onShared = (r) => {
   if (r.error || !r.qr) { $('qrBox').close(); toast(r.error || 'Nie udało się utworzyć kodu QR.'); return; }
   $('qrImg').src = `data:image/png;base64,${r.qr}`; $('qrName').textContent = `${S.name}, ${$('dims').textContent}`; $('qrUrl').textContent = r.url;
   $('qrInfo').textContent = r.url.startsWith('https:')
-    ? 'Link działa też poza Twoim Wi-Fi, dopóki aplikacja działa (możesz zamknąć okno, ale nie kończ jej przez ⌘Q). Model zobaczy każdy, kto go dostanie.'
-    : 'Publiczny adres jest chwilowo niedostępny, więc telefon musi być w tym samym Wi-Fi, a przycisk „Ustaw w otworze na żywo” jest ukryty. Spróbuj ponownie później albo przez inne łącze, np. hotspot z telefonu.';
-  $('qrWait').hidden = true; $('qrOk').hidden = false;
+    ? 'Możesz też wysłać link. Działa wszędzie, dopóki nie zakończysz aplikacji, i otworzy go każdy, kto go dostanie.'
+    : 'Publiczny adres jest chwilowo niedostępny, więc telefon musi być w tym samym Wi-Fi, a przycisk „Ustaw w otworze” jest ukryty. Spróbuj ponownie później albo przez inne łącze, np. hotspot z telefonu.';
+  $('qrInfo').classList.toggle('warn', !r.url.startsWith('https:'));
+  $('qrWait').hidden = true; $('qrOk').hidden = false; $('qrCopy').disabled = false;
 };
 
 // ---------- zdarzenia
+$('qrCopy').onclick = () => { // strona z pliku nie ma navigator.clipboard
+  const r = document.createRange(), s = getSelection(); r.selectNodeContents($('qrUrl')); s.removeAllRanges(); s.addRange(r);
+  const ok = document.execCommand('copy'); s.removeAllRanges();
+  $('qrCopy').textContent = ok ? 'Skopiowano' : 'Nie udało się skopiować';
+};
 $('lic').onclick = () => $('licBox').showModal(); $('licClose').onclick = () => $('licBox').close();
-$('qr').onclick = shareQR; $('qr').hidden = !native; $('qrClose').onclick = () => $('qrBox').close();
+$('qr').onclick = shareQR; $('qrClose').onclick = () => $('qrBox').close();
 if (!native) $('usdz').classList.add('main');
 $('open').onclick = $('open2').onclick = () => $('file').click();
 $('file').onchange = (e) => { openFile(e.target.files[0]); e.target.value = ''; };

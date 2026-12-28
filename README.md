@@ -1,4 +1,4 @@
-# AR Architekt — v0.1
+# Arvidi — v0.1
 
 Aplikacja w technologii AR.
 

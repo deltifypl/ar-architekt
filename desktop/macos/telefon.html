@@ -1,11 +1,14 @@
 <!DOCTYPE html><html lang="pl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex"><title>{{NAZWA}}</title><style>
 :root{color-scheme:light}*{box-sizing:border-box}[hidden]{display:none!important}
+::selection{background:#0b6b63;color:#fff}
 body{margin:0;min-height:100dvh;background:#e3e7e4;color:#1d2528;font:17px/1.45 -apple-system,system-ui,sans-serif;display:flex;flex-direction:column;padding:max(20px,env(safe-area-inset-top)) 20px max(20px,env(safe-area-inset-bottom))}
-h1{font-size:24px;line-height:1.2;margin:0;overflow-wrap:anywhere}p{margin:6px 0 0;color:#4d5a5f}
+h1{font-size:28px;line-height:1.15;font-weight:650;letter-spacing:-.02em;margin:0;overflow-wrap:anywhere}p{margin:6px 0 0;color:#4d5a5f}
 #ar{flex:1;display:grid;place-items:center;min-height:200px;margin:12px 0}#ar img{width:100%;max-height:50dvh;object-fit:contain}
 .b{display:block;width:100%;padding:16px;border:0;border-radius:12px;background:#0b6b63;color:#fff;font:600 18px -apple-system,system-ui,sans-serif;text-align:center;text-decoration:none;cursor:pointer}
-.b.s{margin-top:10px;background:#fff;color:#0b6b63}
+.b.s{margin-top:10px;background:#fff;color:#0b6b63}.b:active{filter:brightness(.92)}
+.t{display:block;margin:6px auto 0;padding:13px;color:#0b5a53;font-weight:600;text-align:center;text-decoration:underline;text-underline-offset:4px;text-decoration-thickness:1px;cursor:pointer}#in:focus-visible+.t{outline:3px solid #1d2528;border-radius:8px}
+#mk{display:flex;align-items:center;justify-content:center;gap:6px;margin-top:14px;font-size:14px;font-weight:600}#mk .znak{width:20px;height:20px;--znak-tlo:#e3e7e4}
 .b:focus-visible,#in:focus-visible+.b{outline:3px solid #1d2528;outline-offset:2px}
 #in{position:absolute;opacity:0;width:1px;height:1px}
 ol{margin:16px 0 0;padding-left:22px;color:#4d5a5f;font-size:15px}
@@ -20,19 +23,19 @@ ol{margin:16px 0 0;padding-left:22px;color:#4d5a5f;font-size:15px}
 #bar{display:flex;gap:10px;padding:12px 16px 0}#bar .b{margin:0;padding:14px 8px;font-size:16px}
 </style></head><body><h1>{{NAZWA}}</h1><p>{{WYMIARY}}, skala 1:1</p>
 <a id="ar" rel="ar" href="model.usdz#allowsContentScaling=0"><img src="podglad.png" alt="Podgląd modelu"></a>
-<button class="b" id="go">Zobacz w pokoju</button><a class="b" id="glb" href="model.glb" hidden>Pobierz model (GLB)</a>
-<a class="b s" id="live" href="ar.html" {{AR_UKRYTY}}>Ustaw w otworze na żywo</a>
-<div id="wst" {{PRZOD}}><input type="file" id="in" accept="image/*"><label class="b s" for="in">Wstaw w otwór na zdjęciu</label></div>
-<ol id="tip"><li>Wyceluj telefon w podłogę i porusz nim powoli.</li><li>Przesuń model jednym palcem, obróć dwoma.</li></ol>
-<p id="android" hidden>Na Androidzie pobierz model i otwórz go w przeglądarce plików 3D.</p>
+<a class="b" id="live" href="ar.html" {{AR_UKRYTY}}>Ustaw w otworze</a>
+<button class="b s" id="go">Zobacz w pokoju</button><a class="b s" id="glb" href="model.glb" hidden>Pobierz model (GLB)</a>
+<div id="wst" {{PRZOD}}><input type="file" id="in" accept="image/*"><label class="t" for="in">Wstaw w swoje zdjęcie</label></div>
+<p id="android" hidden>Model GLB otworzysz w przeglądarce plików 3D.</p>
 <p id="err" role="alert" hidden>Nie udało się otworzyć tego zdjęcia. Wybierz inne.</p>
+<p id="mk">%ZNAK%%APP%</p>
 <div id="foto" role="dialog" aria-modal="true" aria-label="Wstawianie w otwór" hidden>
 <p id="hint">Przeciągnij cztery kółka na rogi otworu.</p>
 <div id="st"><img id="ph" alt=""><img id="dr" alt="" draggable="false"><canvas id="lu" width="240" height="240" hidden></canvas></div>
 <div id="bar"><button class="b s" id="zam">Zamknij</button><button class="b" id="ok">Gotowe</button></div></div>
 <script>
-const $=i=>document.getElementById(i),a=$('ar');$('go').onclick=()=>a.click();
-if(/android/i.test(navigator.userAgent)){for(const i of['go','tip'])$(i).hidden=true;for(const i of['glb','android'])$(i).hidden=false;a.removeAttribute('href');}
+const $=i=>document.getElementById(i),a=$('ar');if($('live').hidden)$('go').classList.remove('s');$('go').onclick=()=>a.click();
+if(/android/i.test(navigator.userAgent)){for(const i of['go'])$(i).hidden=true;for(const i of['glb','android'])$(i).hidden=false;a.removeAttribute('href');}
 // silnik AR pobiera się w tle, żeby aparat ruszył od razu po stuknięciu
 if(!$('live').hidden)addEventListener('load',()=>{for(const f of['xr/xr.js','xr/xr-slam.js'])fetch(f).then(r=>r.blob()).catch(()=>{});});
 // Zdjęcie zostaje w telefonie: nic nie jest wysyłane. Rogi: lewy górny, prawy górny, prawy dolny, lewy dolny (0–1 względem zdjęcia).

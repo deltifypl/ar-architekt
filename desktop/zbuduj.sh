@@ -1,23 +1,25 @@
 #!/bin/bash
-# Buduje „AR Architekt.app” (Mac) i dist/index.html (Windows/dowolna przeglądarka).
+# Buduje aplikację (Mac) i dist/index.html (Windows/dowolna przeglądarka).
 set -euo pipefail
 cd "$(dirname "$0")"
 [ -d node_modules/@8thwall/engine-binary ] || npm ci --no-fund --no-audit
 npm run -s build
-OUT="dist/AR Architekt.app"
+NAME="$(node -p "require('./package.json').productName")"
+OUT="dist/$NAME.app"
 # składamy obok i podmieniamy całość: macOS ubija działającą aplikację, której pliki zmieniono w miejscu
 rm -rf dist/nowa && mkdir -p dist/nowa
-APP="dist/nowa/AR Architekt.app"
+APP="dist/nowa/$NAME.app"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp dist/index.html "$APP/Contents/Resources/index.html"
-cp macos/telefon.html "$APP/Contents/Resources/telefon.html"
+cp dist/telefon.html "$APP/Contents/Resources/telefon.html"
 mkdir "$APP/Contents/Resources/xr"
 for f in ar.html xr/xr.js xr/xr-slam.js xr/LICENSE; do gzip -9nc "dist/$f" > "$APP/Contents/Resources/$f.gz"; done
-cat > "$APP/Contents/Info.plist" <<'PL'
+cat > "$APP/Contents/Info.plist" <<PL
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
-<key>CFBundleName</key><string>AR Architekt</string>
+<key>CFBundleName</key><string>$NAME</string>
+<key>CFBundleIconFile</key><string>ikona</string>
 <key>CFBundleExecutable</key><string>ARArchitekt</string>
 <key>CFBundleIdentifier</key><string>pl.ararchitekt.desktop</string>
 <key>CFBundlePackageType</key><string>APPL</string>
@@ -51,6 +53,10 @@ if ! [ -x node_modules/.cloudflared/cloudflared ]; then
 fi
 codesign --verify --strict -R '=anchor apple generic and certificate leaf[subject.OU] = "68WVV388M8"' node_modules/.cloudflared/cloudflared
 cp node_modules/.cloudflared/cloudflared "$APP/Contents/Resources/cloudflared"
+if [ ! -f dist/ikona.icns ] || [ macos/ikona.swift -nt dist/ikona.icns ]; then
+  swift macos/ikona.swift dist/ikona.iconset && iconutil -c icns dist/ikona.iconset -o dist/ikona.icns && rm -r dist/ikona.iconset
+fi
+cp dist/ikona.icns "$APP/Contents/Resources/ikona.icns"
 codesign --force --sign - "$APP"
 rm -rf "$OUT" && mv "$APP" "$OUT" && rmdir dist/nowa
 echo "Gotowe: $PWD/$OUT"

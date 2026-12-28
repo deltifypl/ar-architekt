@@ -5,9 +5,12 @@ const pack = (entry) => build({ entryPoints: [entry], bundle: true, minify: true
 const code = (r) => r.outputFiles[0].text.replace(/<\/script/gi, '<\\/script');
 const js = code(await pack('src/main.js')), ar = code(await pack('src/ar.js'));
 const lic = readFileSync('../LICENCJE-BIBLIOTEK.txt', 'utf8').replace(/&/g, '&amp;').replace(/</g, '&lt;');
+const name = JSON.parse(readFileSync('package.json', 'utf8')).productName, mark = readFileSync('src/znak.svg', 'utf8').trim(); // nazwa programu: tylko w package.json
+const page = (f) => readFileSync(f, 'utf8').replaceAll('%APP%', name).replaceAll('%ZNAK%', mark);
 mkdirSync('dist', { recursive: true });
-writeFileSync('dist/index.html', readFileSync('src/index.html', 'utf8').replace('/*LICENCJE*/', () => lic).replace('/*APP*/', () => js));
-writeFileSync('dist/ar.html', readFileSync('src/ar.html', 'utf8').replace('/*APP*/', () => ar));
+writeFileSync('dist/telefon.html', page('macos/telefon.html'));
+writeFileSync('dist/index.html', page('src/index.html').replace('/*LICENCJE*/', () => lic).replace('/*APP*/', () => js));
+writeFileSync('dist/ar.html', page('src/ar.html').replace('/*APP*/', () => ar));
 // silnik AR w oryginalnej postaci, razem z licencją (tylko śledzenie pokoju, bez twarzy i nieba)
 const xr = 'node_modules/@8thwall/engine-binary/dist/';
 mkdirSync('dist/xr', { recursive: true });

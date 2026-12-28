@@ -6,6 +6,8 @@ import UniformTypeIdentifiers
 /// Test działa w tle, bez okna i ikony w Docku.
 let selfTesting = CommandLine.arguments.dropFirst().first == "--selftest"
 
+let appName = Bundle.main.object(forInfoDictionaryKey: "CFBundleName") as? String ?? "Arvidi"
+
 final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKUIDelegate, WKNavigationDelegate {
     var window: NSWindow!
     var web: WKWebView!
@@ -21,7 +23,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
         web.navigationDelegate = self
         window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1240, height: 800),
                           styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
-        window.title = "AR Architekt"
+        window.title = appName
         window.isReleasedWhenClosed = false
         window.minSize = NSSize(width: 860, height: 560)
         window.contentView = web
@@ -151,7 +153,7 @@ func menu(_ title: String, _ items: [(String, Selector, String)]) {
     for i in items { m.addItem(withTitle: i.0, action: i.1, keyEquivalent: i.2) }
     let top = NSMenuItem(); top.submenu = m; bar.addItem(top)
 }
-menu("AR Architekt", [("Ukryj", #selector(NSApplication.hide(_:)), "h"), ("Zakończ AR Architekt", #selector(NSApplication.terminate(_:)), "q")])
+menu(appName, [("Ukryj", #selector(NSApplication.hide(_:)), "h"), ("Zakończ \(appName)", #selector(NSApplication.terminate(_:)), "q")])
 menu("Plik", [("Otwórz DXF…", #selector(AppDelegate.openDocument(_:)), "o"), ("Zamknij", #selector(NSWindow.performClose(_:)), "w")])
 menu("Edycja", [("Wytnij", #selector(NSText.cut(_:)), "x"), ("Kopiuj", #selector(NSText.copy(_:)), "c"), ("Wklej", #selector(NSText.paste(_:)), "v"), ("Zaznacz wszystko", #selector(NSText.selectAll(_:)), "a")])
 app.mainMenu = bar

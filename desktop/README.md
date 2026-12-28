@@ -1,10 +1,12 @@
-# AR Architekt na komputer (v0.1)
+# Arvidi na komputer (v0.1)
+
+Nazwa programu jest tylko w `package.json` (`productName`), znak w `src/znak.svg`, ikona w `macos/ikona.swift`.
 
 DXF → ściany 3D w skali 1:1 → USDZ (iPhone) albo GLB (Android). Działa bez internetu, wszystko liczy się na komputerze.
 
-- `./zbuduj.sh` tworzy `dist/AR Architekt.app` (Mac 14+) i `dist/index.html` (ten sam program w przeglądarce, także na Windows).
+- `./zbuduj.sh` tworzy `dist/Arvidi.app` (Mac 14+) i `dist/index.html` (ten sam program w przeglądarce, także na Windows).
 - `npm test` uruchamia testy. `DXF_DIR=/ścieżka npm test` sprawdza dodatkowo folder z widokami drzwi (wysokość 1,9–2,6 m).
-- `"dist/AR Architekt.app/Contents/MacOS/ARArchitekt" --selftest in.dxf out.usdz zrzut.png` sprawdza gotową aplikację bez klikania.
+- `"dist/Arvidi.app/Contents/MacOS/ARArchitekt" --selftest in.dxf out.usdz zrzut.png` sprawdza gotową aplikację bez klikania.
 
 ## Kod QR
 „Pokaż kod QR” udostępnia model z tego Maca przez tunel Cloudflare, a bez internetu w sieci lokalnej (`macos/ShareServer.swift`). Telefon otwiera stronę z przyciskiem „Zobacz w pokoju” (AR Quick Look, skala zablokowana na 1:1). Na Androidzie strona daje plik GLB do pobrania.
@@ -36,7 +38,7 @@ Strona z kodu QR otwiera `src/ar.html` przez HTTPS: zatrzymany obraz z aparatu, 
 - Śledzenie ruchu: `@8thwall/engine-binary` 1.0.0 (Niantic Spatial, zamknięty kod, własna licencja). Nie jest w repo, pobiera go `npm ci`. Kopiujemy tylko `xr.js`, `xr-slam.js` i `LICENSE`, bez zmian.
 - **Licencja:** niedozwolone w płatnym produkcie, którego wartość wynika głównie z silnika; właściciel może ją wypowiedzieć z 5-dniowym terminem. Przed sprzedażą do sprawdzenia przez prawnika.
 - Drzwi są nakładane perspektywicznie dokładnie na rogi z ostatniej klatki (`doorMatrix`), a obraz zatrzymuje się dopiero, gdy telefon jest nieruchomy.
-- Dziennik prób (same liczby, bez obrazu): `~/Library/Logs/AR Architekt/proby.log`. `obiektyw` ≠ 1 oznacza, że silnik źle zna ogniskową. Usunąć przed wydaniem dla klientów.
+- Dziennik prób (same liczby, bez obrazu): `~/Library/Logs/Arvidi/proby.log`. `obiektyw` ≠ 1 oznacza, że silnik źle zna ogniskową. Usunąć przed wydaniem dla klientów.
 - Skala świata nie jest znana, więc drzwi są rozciągane do rogów. To nie jest pomiar.
 - HTTPS: tunel Cloudflare (`macos/Tunnel.swift`, `cloudflared` 2026.12.2, Apache 2.0). Startuje i kończy się razem z aplikacją; adres jest pokazywany dopiero, gdy zna go DNS. Adres jest publiczny dla każdego, kto ma link; bez internetu zostaje adres w Wi-Fi, bez AR na żywo.
 - Darmowy tunel służy do testów (bez gwarancji działania). Dla klientów potrzebny będzie stały hosting.
