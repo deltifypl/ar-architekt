@@ -7,7 +7,7 @@ DXF → ściany 3D w skali 1:1 → USDZ (iPhone) albo GLB (Android). Działa bez
 - `"dist/AR Architekt.app/Contents/MacOS/ARArchitekt" --selftest in.dxf out.usdz zrzut.png` sprawdza gotową aplikację bez klikania.
 
 ## Kod QR
-„Pokaż kod QR” udostępnia model z tego Maca w sieci lokalnej (`macos/ShareServer.swift`). Telefon otwiera stronę z przyciskiem „Zobacz w pokoju” (AR Quick Look, skala zablokowana na 1:1). Na Androidzie strona daje plik GLB do pobrania.
+„Pokaż kod QR” udostępnia model z tego Maca przez tunel Cloudflare, a bez internetu w sieci lokalnej (`macos/ShareServer.swift`). Telefon otwiera stronę z przyciskiem „Zobacz w pokoju” (AR Quick Look, skala zablokowana na 1:1). Na Androidzie strona daje plik GLB do pobrania.
 - Telefon i Mac muszą być w tej samej sieci, a aplikacja otwarta. Sieci dla gości często blokują połączenia między urządzeniami.
 - Każdy kod ma losowy adres; działa 20 ostatnich, do zamknięcia aplikacji. Połączenie to zwykłe HTTP, bez szyfrowania.
 - Dostępne tylko w aplikacji na Maca, nie w `index.html`.
