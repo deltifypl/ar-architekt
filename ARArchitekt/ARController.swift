@@ -6,6 +6,7 @@ import Combine
 enum ARPhase {
     case outline   // ręczne zaznaczanie narożników
     case place     // wstawianie modeli
+    case fit       // wstawianie między dwa wskazane punkty
 }
 
 struct SnapshotImage: Identifiable {
@@ -26,6 +27,10 @@ final class ARController: NSObject, ObservableObject {
     @Published private(set) var hint = ""
     @Published private(set) var selectedInfo: String?
     @Published private(set) var modelCount = 0
+    @Published private(set) var fit: ItemFit?          // wynik po wskazaniu dwóch punktów
+    @Published private(set) var fitCount = 0
+    @Published var fitAlign: ItemFit.Align = .center { didSet { if fitAlign != oldValue { applyFit(animated: true) } } }
+    @Published var fitDepth: ItemFit.Depth = .opening { didSet { if fitDepth != oldValue { applyFit(animated: true) } } }
     @Published var message: String?
     @Published var snapshot: SnapshotImage?
     @Published var showRoom = true { didSet { roomAnchor.isEnabled = showRoom } }
@@ -41,6 +46,9 @@ final class ARController: NSObject, ObservableObject {
 
     private var corners: [SIMD3<Float>] = []
     private var aim: SIMD3<Float>?
+    private var fitPoints: [SIMD3<Float>] = []
+    private var fitCamera = SIMD3<Float>.zero
+    private var fitEntity: ModelEntity?
     private var selected: ModelEntity?
     private var sizes: [ObjectIdentifier: SIMD3<Float>] = [:]
     private var names: [ObjectIdentifier: String] = [:]
@@ -98,6 +106,11 @@ final class ARController: NSObject, ObservableObject {
         updateHint()
     }
 
+    func startFitFromHome() {
+        startFree()
+        startFit()
+    }
+
     /// Po skanie RoomPlan: bez resetu, żeby zachować współrzędne ścian.
     func start(with room: RoomOutline) {
         clearAll()
@@ -143,6 +156,10 @@ final class ARController: NSObject, ObservableObject {
         corners = []
         cornerCount = 0
         liveLength = ""
+        fitEntity = nil
+        fitPoints = []
+        fitCount = 0
+        fit = nil
         for c in Array(outlineAnchor.children) { c.removeFromParent() }
     }
 
@@ -157,6 +174,13 @@ final class ARController: NSObject, ObservableObject {
                 return
             }
             addCorner(p)
+        case .fit:
+            guard fitPoints.count < 2 else { return }
+            guard let p = fitFloorPoint(pt) else {
+                message = "Nie widzę tam podłogi. Porusz powoli telefonem i spróbuj jeszcze raz."
+                return
+            }
+            addFitPoint(p)
         case .place:
             if let hit = arView.entity(at: pt), let root = modelRoot(of: hit) {
                 select(root)
@@ -244,20 +268,132 @@ final class ARController: NSObject, ObservableObject {
         updateHint()
     }
 
+    // MARK: - Wstawianie między dwa punkty
+
+    func startFit() {
+        guard library.selected != nil else { return }
+        select(nil)
+        phase = .fit
+        resetFitPoints()
+    }
+
+    /// Pierwszy punkt wyznacza wysokość podłogi, drugi liczymy na tej samej płaszczyźnie:
+    /// dwa niezależne trafienia na różnych wysokościach zafałszowałyby szerokość.
+    private func fitFloorPoint(_ pt: CGPoint) -> SIMD3<Float>? {
+        guard let first = fitPoints.first else { return raycastFloor(pt) }
+        guard let ray = arView.ray(through: pt) else { return nil }
+        return ItemFit.floorHit(origin: ray.origin, direction: ray.direction, y: first.y)
+    }
+
+    func addFitPointAtAim() {
+        guard let aim else {
+            message = "Wyceluj krzyżykiem w podłogę."
+            return
+        }
+        addFitPoint(aim)
+    }
+
+    private func addFitPoint(_ p: SIMD3<Float>) {
+        guard fitPoints.count < 2 else { return }
+        if let first = fitPoints.first, simd_distance(first, p) < ItemFit.minGap {
+            message = "Punkty są za blisko siebie. Wskaż drugi koniec."
+            return
+        }
+        if fitPoints.isEmpty {
+            fitPoints = [p]
+        } else {
+            guard let item = library.selected else { return }
+            fitPoints.append(p)
+            fitCamera = arView.cameraTransform.translation
+            do {
+                let loaded = try insert(item)
+                fitEntity = loaded.entity
+                fitAlign = .center
+                fitDepth = ItemFit.defaultDepth(for: loaded.size)
+                applyFit(animated: false)
+                UINotificationFeedbackGenerator().notificationOccurred(.success)
+            } catch {
+                fitPoints.removeLast()
+                message = "Nie udało się wczytać modelu: \(error.localizedDescription)"
+            }
+        }
+        rebuildFitMarkers()
+    }
+
+    private func applyFit(animated: Bool) {
+        guard fitPoints.count == 2, let e = fitEntity, let size = sizes[ObjectIdentifier(e)],
+              let f = ItemFit(fitPoints[0], fitPoints[1], size: size, camera: fitCamera, align: fitAlign, depth: fitDepth) else { return }
+        fit = f
+        let t = Transform(scale: .one, rotation: simd_quatf(angle: f.yaw, axis: [0, 1, 0]), translation: f.position)
+        if animated { e.move(to: t, relativeTo: nil, duration: 0.3) } else { e.setTransformMatrix(t.matrix, relativeTo: nil) }
+    }
+
+    /// Wskazywanie od nowa; wstawiony już model znika.
+    func resetFitPoints() {
+        if let e = fitEntity { remove(e) }
+        fitEntity = nil
+        fitPoints = []
+        fit = nil
+        rebuildFitMarkers()
+    }
+
+    func finishFit() {
+        let done = fitEntity
+        fitEntity = nil
+        fitPoints = []
+        fit = nil
+        rebuildFitMarkers()
+        phase = .place
+        updateHint()
+        if let done { select(done) }
+    }
+
+    private func rebuildFitMarkers() {
+        for c in Array(outlineAnchor.children) { c.removeFromParent() }
+        for p in fitPoints { outlineAnchor.addChild(RoomVisualizer.marker(p)) }
+        if fitPoints.count == 2 {
+            outlineAnchor.addChild(RoomVisualizer.line(fitPoints[0], fitPoints[1], RoomVisualizer.wallColor, 0.008))
+        }
+        fitCount = fitPoints.count
+        updateHint()
+    }
+
+    #if DEBUG
+    /// Podgląd wyniku w symulatorze, gdzie ARKit nie działa: uruchom z argumentem -fitDemo.
+    func fitDemo() {
+        library.selectedID = "builtin:door"
+        startFitFromHome()
+        arView.cameraMode = .nonAR
+        arView.environment.background = .color(.darkGray)
+        coaching.activatesAutomatically = false
+        let cam = AnchorEntity(world: .zero)
+        let lens = PerspectiveCamera()
+        lens.look(at: [0, -0.4, -3.4], from: .zero, relativeTo: nil)
+        let light = DirectionalLight()
+        light.light.intensity = 3000
+        light.look(at: [0, -1, -3], from: [1, 1, 0], relativeTo: nil)
+        cam.addChild(lens)
+        cam.addChild(light)
+        arView.scene.addAnchor(cam)
+        addFitPoint([-0.5, -1.3, -3.2])
+        addFitPoint([0.55, -1.3, -3.6])
+    }
+    #endif
+
     // MARK: - Co klatkę
 
     private func onFrame() {
         frameCounter += 1
         guard frameCounter % 3 == 0 else { return }
 
-        guard phase == .outline else {
+        guard phase == .outline || (phase == .fit && fitPoints.count < 2) else {
             aimAnchor.isEnabled = false
             refreshSelectedInfo()
             return
         }
         aimAnchor.isEnabled = true
         guard arView.bounds.width > 0,
-              var p = raycastFloor(CGPoint(x: arView.bounds.midX, y: arView.bounds.midY)) else {
+              var p = aimedPoint() else {
             aim = nil
             aimMarker.isEnabled = false
             previewLine.isEnabled = false
@@ -270,7 +406,7 @@ final class ARController: NSObject, ObservableObject {
         aimMarker.position = p
 
         var text = ""
-        if let last = corners.last {
+        if let last = phase == .fit ? fitPoints.last : corners.last {
             previewLine.isEnabled = true
             RoomVisualizer.update(line: previewLine, last, p)
             let len = simd_distance(SIMD2(last.x, last.z), SIMD2(p.x, p.z))
@@ -284,21 +420,38 @@ final class ARController: NSObject, ObservableObject {
         if liveLength != text { liveLength = text }
     }
 
+    private func aimedPoint() -> SIMD3<Float>? {
+        let center = CGPoint(x: arView.bounds.midX, y: arView.bounds.midY)
+        return phase == .fit ? fitFloorPoint(center) : raycastFloor(center)
+    }
+
     // MARK: - Modele
+
+    private func insert(_ item: ModelItem) throws -> LoadedModel {
+        let loaded = try ModelFactory.make(item, scale: library.scale(for: item))
+        let e = loaded.entity
+        modelsAnchor.addChild(e)
+        _ = arView.installGestures([.translation, .rotation], for: e)
+        sizes[ObjectIdentifier(e)] = loaded.size
+        names[ObjectIdentifier(e)] = item.name
+        modelCount = modelsAnchor.children.count
+        return loaded
+    }
+
+    private func remove(_ e: ModelEntity) {
+        sizes[ObjectIdentifier(e)] = nil
+        names[ObjectIdentifier(e)] = nil
+        e.removeFromParent()
+        modelCount = modelsAnchor.children.count
+    }
 
     private func placeSelectedItem(at p: SIMD3<Float>) {
         guard let item = library.selected else { return }
         do {
-            let loaded = try ModelFactory.make(item, scale: library.scale(for: item))
-            let e = loaded.entity
+            let e = try insert(item).entity
             let cam = arView.cameraTransform.translation
             let yaw = atan2(cam.x - p.x, cam.z - p.z)          // przodem do oglądającego
             e.transform = Transform(scale: .one, rotation: simd_quatf(angle: yaw, axis: [0, 1, 0]), translation: p)
-            modelsAnchor.addChild(e)
-            _ = arView.installGestures([.translation, .rotation], for: e)
-            sizes[ObjectIdentifier(e)] = loaded.size
-            names[ObjectIdentifier(e)] = item.name
-            modelCount = modelsAnchor.children.count
             select(e)
             if let room, let near = room.nearestWall(to: p), near.distance < 0.8 {
                 message = "Blisko ściany — stuknij „Do ściany”, aby dosunąć."
@@ -376,11 +529,8 @@ final class ARController: NSObject, ObservableObject {
 
     func deleteSelected() {
         guard let e = selected else { return }
-        sizes[ObjectIdentifier(e)] = nil
-        names[ObjectIdentifier(e)] = nil
-        e.removeFromParent()
+        remove(e)
         selected = nil
-        modelCount = modelsAnchor.children.count
         refreshSelectedInfo()
     }
 
@@ -414,6 +564,12 @@ final class ARController: NSObject, ObservableObject {
                 hint = "Przejdź do kolejnego narożnika (dodane: \(corners.count))."
             } else {
                 hint = "Dodaj kolejne narożniki albo wyceluj w pierwszy, aby zamknąć obrys."
+            }
+        case .fit:
+            switch fitPoints.count {
+            case 0: hint = "Wyceluj w pierwszy dolny róg, tam gdzie ściana styka się z podłogą, i dodaj punkt."
+            case 1: hint = "Teraz drugi dolny róg."
+            default: hint = "Wymiary z telefonu są orientacyjne. Przed zamówieniem zmierz miarką."
             }
         case .place:
             if let room {

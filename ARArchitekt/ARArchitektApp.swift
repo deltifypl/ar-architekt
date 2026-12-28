@@ -10,6 +10,11 @@ struct ARArchitektApp: App {
             RootView()
                 .environmentObject(app)
                 .environmentObject(app.library)
+                #if DEBUG
+                .task {
+                    if CommandLine.arguments.contains("-fitDemo") { app.ar.fitDemo(); app.screen = .place }
+                }
+                #endif
         }
     }
 }
@@ -35,6 +40,11 @@ final class AppState: ObservableObject {
 
     func startFree() {
         ar.startFree()
+        screen = .place
+    }
+
+    func startFit() {
+        ar.startFitFromHome()
         screen = .place
     }
 

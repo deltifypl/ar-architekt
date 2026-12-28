@@ -39,6 +39,9 @@ struct HomeView: View {
                     Button { app.startOutline() } label: {
                         row("Obrysuj pokój ręcznie", "Zaznacz narożniki na podłodze — każdy iPhone z ARKit", "skew")
                     }
+                    Button { app.startFit() } label: {
+                        row("Wstaw w otwór lub między ściany", "Wskaż dwa dolne rogi, a model sam stanie na miejscu", "arrow.left.and.right")
+                    }
                     Button { app.startFree() } label: {
                         row("Bez pokoju", "Tylko wstawianie modeli na podłogę", "cube.transparent")
                     }
@@ -149,6 +152,10 @@ struct HelpView: View {
                     Text("Przesuwaj jednym palcem, obracaj dwoma.")
                     Text("„Do ściany” obraca model tyłem do najbliższej ściany i dosuwa go do niej.")
                     Text("Cofnij się o 2–3 kroki, żeby zobaczyć całość w skali 1:1.")
+                }
+                Section("Między dwa punkty") {
+                    Text("Wskaż dwa dolne rogi otworu albo wnęki, tam gdzie ściana styka się z podłogą. Celuj krzyżykiem albo stuknij palcem. Model stanie między nimi w skali 1:1, a aplikacja pokaże, czy się mieści.")
+                    Text("Celuj z 1–2 metrów i najpierw porusz powoli telefonem nad podłogą. Pomiar jest orientacyjny, nie zamawiaj na jego podstawie.")
                 }
                 Section("Pliki od architektów") {
                     Text("Aplikacja czyta USDZ. SketchUp, Revit, Archicad, Rhino → eksport do GLB/FBX/OBJ → darmowy Reality Converter (Mac) albo Blender → USDZ.")

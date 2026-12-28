@@ -11,7 +11,7 @@ struct ARRoomView: View {
             ARViewContainer(arView: ar.arView)
                 .ignoresSafeArea()
 
-            if ar.phase == .outline {
+            if ar.phase == .outline || (ar.phase == .fit && ar.fitCount < 2) {
                 Image(systemName: "plus")
                     .font(.system(size: 36, weight: .light))
                     .foregroundStyle(.white)
@@ -36,7 +36,11 @@ struct ARRoomView: View {
                         }
                 }
                 Spacer()
-                if ar.phase == .outline { outlinePanel } else { placePanel }
+                switch ar.phase {
+                case .outline: outlinePanel
+                case .fit: fitPanel
+                case .place: placePanel
+                }
             }
             .padding()
             .environment(\.colorScheme, .dark)   // czytelne panele na obrazie z kamery
@@ -100,6 +104,61 @@ struct ARRoomView: View {
         .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 18))
     }
 
+    private var fitPanel: some View {
+        VStack(spacing: 12) {
+            if let fit = ar.fit {
+                VStack(spacing: 4) {
+                    Label(fit.text, systemImage: fit.verdict == .fits ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
+                        .font(.title3.bold())
+                        .foregroundStyle(fit.verdict == .fits ? .green : fit.verdict == .tight ? .yellow : .orange)
+                    Text("Odstęp ok. \(ItemFit.cm(fit.gap)), model \(ItemFit.cm(fit.gap - fit.clearance))")
+                        .font(.footnote.monospacedDigit())
+                        .multilineTextAlignment(.center)
+                }
+                Picker("Położenie", selection: $ar.fitAlign) {
+                    Text("Do lewej").tag(ItemFit.Align.left)
+                    Text("Środek").tag(ItemFit.Align.center)
+                    Text("Do prawej").tag(ItemFit.Align.right)
+                }
+                .pickerStyle(.segmented)
+                Picker("Głębokość", selection: $ar.fitDepth) {
+                    Text("W otworze").tag(ItemFit.Depth.opening)
+                    Text("Przy ścianie").tag(ItemFit.Depth.wall)
+                }
+                .pickerStyle(.segmented)
+                HStack {
+                    Button { ar.resetFitPoints() } label: { Label("Popraw punkty", systemImage: "arrow.uturn.backward").lineLimit(1) }
+                        .buttonStyle(.bordered)
+                    Spacer()
+                    Button { ar.finishFit() } label: { Text("Gotowe") }
+                        .buttonStyle(.borderedProminent)
+                }
+            } else {
+                if !ar.liveLength.isEmpty {
+                    Text(ar.liveLength).font(.title2.monospacedDigit().bold())
+                }
+                Menu {
+                    ForEach(library.items) { item in
+                        Button(item.name) { library.selectedID = item.id }
+                    }
+                } label: {
+                    Label(library.selected?.name ?? "Wybierz model", systemImage: "chevron.up.chevron.down").lineLimit(1)
+                }
+                HStack {
+                    Button { ar.fitCount == 0 ? ar.finishFit() : ar.resetFitPoints() } label: { Text(ar.fitCount == 0 ? "Anuluj" : "Cofnij") }
+                    Spacer()
+                    Button { ar.addFitPointAtAim() } label: {
+                        Label(ar.fitCount == 0 ? "Pierwszy róg" : "Drugi róg", systemImage: "plus.circle.fill").lineLimit(1).fixedSize()
+                    }
+                    .buttonStyle(.borderedProminent)
+                }
+                .controlSize(.large)
+            }
+        }
+        .padding()
+        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 18))
+    }
+
     private var placePanel: some View {
         VStack(alignment: .leading, spacing: 10) {
             if let info = ar.selectedInfo {
@@ -135,6 +194,10 @@ struct ARRoomView: View {
                     }
                 }
             }
+            Button { ar.startFit() } label: {
+                Label("Wstaw między dwa punkty", systemImage: "arrow.left.and.right").frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.bordered)
             HStack {
                 Text(ar.modelCount == 0 ? "Stuknij podłogę, aby wstawić" : "Modele: \(ar.modelCount)")
                     .font(.caption).foregroundStyle(.secondary)

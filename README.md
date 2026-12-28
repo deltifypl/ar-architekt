@@ -22,10 +22,15 @@ AR nie działa w symulatorze — tylko na prawdziwym urządzeniu (iOS 17+). Skan
 |---|---|
 | `ScanView.swift` | skan RoomPlan we wspólnej sesji ARKit (ściany zostają w tych samych współrzędnych) |
 | `ARController.swift` | ARView: ręczny obrys narożników, wstawianie, zaznaczanie, „Do ściany”, zdjęcie |
+| `ItemFit.swift` | wstawianie między dwa punkty: pozycja, kąt, luz (testy: `Testy/uruchom.sh`) |
 | `RoomOutline.swift` | model pokoju: ściany, drzwi/okna, poziom podłogi, najbliższa ściana |
 | `RoomVisualizer.swift` | rysowanie granic pokoju |
 | `ModelFactory.swift` | ładowanie USDZ, pivot na środku podstawy, modele testowe |
 | `ModelLibrary.swift` | biblioteka modeli, import USDZ, korekta jednostek cm/mm |
+
+## Wstawianie między dwa punkty
+Wskazujesz dwa dolne rogi otworu lub wnęki, a model o znanych wymiarach staje między nimi w skali 1:1 (nie jest rozciągany). Aplikacja pokazuje odstęp i luz. W granicach ±3 cm mówi „na styk”, bo tyle wynosi założony, jeszcze niezmierzony błąd bez LiDAR. Wysokość otworu nie jest sprawdzana.
+Podgląd w symulatorze (wersja Debug, bez ARKit): uruchom z argumentem `-fitDemo`.
 
 ## Modele
 USDZ przez „Dodaj model USDZ…” (Pliki / iCloud / AirDrop). Z GLB/FBX/OBJ: darmowy Reality Converter (Mac) albo Blender → eksport USD(Z).
