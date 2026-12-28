@@ -1,19 +1,36 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { between, floorHit } from '../src/arfit.js';
-const near = (a, b) => assert.ok(Math.abs(a - b) < 1e-9, `${a} ≠ ${b}`);
-test('celowanie w podłogę', () => {
-  assert.deepEqual(floorHit([0, 1.5, 0], [0, -1, -2]).map((x) => +x.toFixed(6)), [0, -3]);
-  assert.equal(floorHit([0, 1.5, 0], [0, 0.2, -1]), null);
-  assert.equal(floorHit([0, 1.5, 0], [0, -0.01, -1]), null);
-});
-test('drzwi trafiają w oba rogi i stoją przodem do kamery, w dowolnej kolejności', () => {
-  for (const [a, b, cam] of [[[-0.5, -3], [0.5, -3], [0, 0]], [[0.5, -3], [-0.5, -3], [0, 0]], [[1, 1], [2.2, 2.6], [5, 0]], [[-2, 4], [-2, 3], [3, 3]]]) {
-    const w = 0.9, p = between(a, b, cam, w), c = Math.cos(p.yaw), s = Math.sin(p.yaw);
-    const end = (x) => [p.mid[0] + x * p.scale * c, p.mid[1] - x * p.scale * s]; // obrót Y jak w three.js
-    const L = end(-w / 2), R = end(w / 2), d = (u, q) => Math.hypot(u[0] - q[0], u[1] - q[1]);
-    near(Math.min(d(L, a) + d(R, b), d(L, b) + d(R, a)), 0);
-    assert.ok(s * (cam[0] - p.mid[0]) + c * (cam[1] - p.mid[1]) > 0, 'przód do kamery');
+import * as THREE from 'three';
+import { corners, fitOpening } from '../src/arfit.js';
+
+let seed = 7; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647 - 0.5) * 2;
+const shot = (pos, look, truth, noise = 0) => {
+  const c = new THREE.PerspectiveCamera(); c.position.set(...pos); c.lookAt(...look); c.updateMatrixWorld(true);
+  const view = c.matrixWorldInverse.elements.slice();
+  return { view, uv: corners(truth).map((q) => { const v = new THREE.Vector3(...q).applyMatrix4(c.matrixWorldInverse); return [v.x / -v.z + noise * rnd(), v.y / -v.z + noise * rnd()]; }) };
+};
+const worst = (a, b) => Math.max(...corners(a).map((q, i) => Math.hypot(...q.map((x, k) => x - corners(b)[i][k]))));
+const T = (y = 0, yaw = 0.3) => [0.4, y, -2.6, yaw, Math.log(0.92), Math.log(2.1)];
+
+test('jedna klatka: dokładne położenie, wymiary i kierunek, także z boku', () => {
+  for (const pos of [[0, 1.5, 0], [1.6, 1.4, -0.4], [-1.5, 1.6, 0.3]]) for (const yaw of [0, 0.3, -0.5]) {
+    const t = T(0, yaw), f = fitOpening([shot(pos, [0.4, 1, -2.6], t)]);
+    assert.ok(worst(f.p, t) < 1e-4, `${pos} ${yaw}: ${worst(f.p, t)}`);
   }
-  assert.equal(between([1, 1], [1, 1], [0, 0], 0.9), null);
+});
+test('źle oceniona podłoga: druga klatka z boku naprawia odległość', () => {
+  const t = T(-0.3), a = shot([0, 1.5, 0], [0.4, 1, -2.6], t), b = shot([1.3, 1.5, -0.3], [0.4, 1, -2.6], t);
+  const one = fitOpening([a]), two = fitOpening([a, b]);
+  assert.ok(one.err < 1e-3, 'w pierwszej klatce drzwi pasują mimo złej odległości');
+  assert.ok(worst(one.p, t) > 0.2);
+  assert.ok(worst(two.p, t) < 0.02, `${worst(two.p, t)}`);
+});
+test('niedokładny palec (ok. 2 px): błąd rzędu centymetrów', () => {
+  let s1 = 0, s2 = 0; const n = 200;
+  for (let i = 0; i < n; i++) {
+    const t = T(0, rnd() * 0.5), a = shot([0, 1.5, 0], [0.4, 1, -2.6], t, 0.004), b = shot([1.2, 1.5, -0.2], [0.4, 1, -2.6], t, 0.004);
+    s1 += worst(fitOpening([a]).p, t) / n; s2 += worst(fitOpening([a, b]).p, t) / n;
+  }
+  console.log(`# średni błąd najgorszego rogu: 1 klatka ${(s1 * 100).toFixed(1)} cm, 2 klatki ${(s2 * 100).toFixed(1)} cm`);
+  assert.ok(s1 < 0.08 && s2 < 0.05);
 });

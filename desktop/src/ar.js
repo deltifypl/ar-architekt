@@ -1,85 +1,108 @@
 // Strona telefonu: drzwi na żywo między dwoma rogami otworu. Śledzenie ruchu: 8th Wall (XR8), rysowanie: three.js.
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { between, floorHit } from './arfit.js';
+import { corners, fitOpening } from './arfit.js';
 
-const $ = (id) => document.getElementById(id), canvas = $('cam');
+const $ = (id) => document.getElementById(id), canvas = $('cam'), still = $('still'), stage = $('stage'), pic = $('przod'), lens = $('lens');
 const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(60, 1, 0.01, 200);
 camera.position.set(0, 1.5, 0);
 scene.add(new THREE.HemisphereLight(0xffffff, 0x8a8f90, 2.2));
 const sun = new THREE.DirectionalLight(0xffffff, 2); sun.position.set(-2, 4, 3); scene.add(sun);
 const door = new THREE.Group(); door.visible = false; scene.add(door);
-const line = new THREE.Mesh(new THREE.BoxGeometry(1, 0.004, 0.02), new THREE.MeshBasicMaterial({ color: 0x4fc4b8 })); line.visible = false; scene.add(line);
-const dots = [0, 1].map(() => { const m = new THREE.Mesh(new THREE.RingGeometry(0.025, 0.045, 32).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xffffff, side: THREE.DoubleSide, depthTest: false })); m.visible = false; scene.add(m); return m; });
 
-let renderer, width = 1, pts = [], tracking = false, done = false, lastOk = 0;
-const say = (t) => { if ($('hint').textContent !== t) $('hint').textContent = t; };
+let renderer, width = 1, height = 1, tracking = false, phase = 'live', wantShot = false, shot = null, views = [], note = '';
+let q = [], box = null; // rogi 0–1 na zatrzymanym obrazie: lewy górny, prawy górny, prawy dolny, lewy dolny
 const fail = (t) => { $('start').hidden = false; $('go').disabled = false; $('go').textContent = 'Spróbuj ponownie'; $('msg').textContent = t; $('msg').hidden = false; $('ui').hidden = true; };
 
-const ray = new THREE.Raycaster(), v = new THREE.Vector3();
-function hit(x, y) { // współrzędne ekranu → podłoga
-  ray.setFromCamera(new THREE.Vector2((x / innerWidth) * 2 - 1, 1 - (y / innerHeight) * 2), camera);
-  const h = floorHit(ray.ray.origin.toArray(), ray.ray.direction.toArray());
-  return h && Math.hypot(h[0] - camera.position.x, h[1] - camera.position.z) < 30 ? h : null;
+function ui() {
+  const live = phase === 'live', set = door.visible;
+  $('still-box').hidden = live;
+  $('left').hidden = live && !set; $('left').textContent = live ? 'Od nowa' : 'Wróć';
+  $('main').textContent = live ? (set ? 'Popraw' : 'Zatrzymaj obraz') : 'Postaw drzwi';
+  $('main').disabled = live && !tracking;
+  const t = !live ? 'Przeciągnij cztery kółka na rogi otworu.'
+    : !tracking ? 'Porusz powoli telefonem, żeby rozpoznał pokój.'
+    : set ? note || (views.length < 2 ? 'Zrób 2 kroki w bok. Jeśli drzwi odstają, stuknij Popraw.' : 'Możesz obejść drzwi dookoła.')
+    : 'Przejdź powoli krok w bok i z powrotem. Potem pokaż cały otwór i zatrzymaj obraz.';
+  if ($('hint').textContent !== t) $('hint').textContent = t;
 }
-const aim = () => hit(innerWidth / 2, innerHeight / 2);
-function toScreen(p) { v.set(p[0], 0, p[1]).project(camera); return v.z < 1 ? [(v.x + 1) / 2 * innerWidth, (1 - v.y) / 2 * innerHeight] : null; }
 
-function place(a, b) {
-  const p = between(a, b, [camera.position.x, camera.position.z], width);
-  if (!p) return false;
-  door.position.set(p.mid[0], 0, p.mid[1]); door.rotation.y = p.yaw; door.scale.setScalar(p.scale); door.visible = true;
-  return true;
+// ---------- zatrzymany obraz
+const names = ['lewy górny', 'prawy górny', 'prawy dolny', 'lewy dolny'];
+const at = (e) => { const r = stage.getBoundingClientRect(); return [(e.clientX - r.left - box.x) / box.w, (e.clientY - r.top - box.y) / box.h]; };
+const handles = names.map((n, i) => {
+  const b = document.createElement('button'); b.className = 'h'; b.setAttribute('aria-label', 'Róg ' + n); stage.append(b);
+  let off = null;
+  b.onpointerdown = (e) => { e.preventDefault(); b.setPointerCapture(e.pointerId); const p = at(e); off = [q[i][0] - p[0], q[i][1] - p[1]]; loupe(i); };
+  b.onpointermove = (e) => { if (off) { const p = at(e); move(i, p[0] + off[0], p[1] + off[1]); loupe(i); } };
+  b.onpointerup = b.onpointercancel = () => { off = null; lens.hidden = true; };
+  b.onkeydown = (e) => { const d = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key]; if (d) { e.preventDefault(); move(i, q[i][0] + d[0] / box.w, q[i][1] + d[1] / box.h); } };
+  return b;
+});
+const convex = (p) => p.every((_, i) => { const [a, b, c] = [p[i], p[(i + 1) % 4], p[(i + 2) % 4]]; return ((b[0] - a[0]) * (c[1] - b[1]) - (b[1] - a[1]) * (c[0] - b[0])) * box.w * box.h > 60; });
+function move(i, x, y) { const n = q.slice(); n[i] = [Math.min(1, Math.max(0, x)), Math.min(1, Math.max(0, y))]; if (convex(n)) { q = n; place(); } }
+/** Prostokąt w×h → czworokąt, zapis dla CSS matrix3d. */
+function warp(w, h, [[x0, y0], [x1, y1], [x2, y2], [x3, y3]]) {
+  const a = x1 - x2, b = x3 - x2, c = x0 - x1 + x2 - x3, d = y1 - y2, e = y3 - y2, f = y0 - y1 + y2 - y3, D = a * e - b * d, g = (c * e - b * f) / D, k = (a * f - c * d) / D;
+  return [(x1 - x0 + g * x1) / w, (y1 - y0 + g * y1) / w, 0, g / w, (x3 - x0 + k * x3) / h, (y3 - y0 + k * y3) / h, 0, k / h, 0, 0, 1, 0, x0, y0, 0, 1];
 }
-function update() {
-  const h = tracking ? aim() : null;
-  if (h) lastOk = performance.now();
-  const near = h && pts.length === 1 && Math.hypot(h[0] - pts[0][0], h[1] - pts[0][1]) < 0.15;
-  dots.forEach((d, i) => { const p = pts[i]; d.visible = !!p && !done; if (p) d.position.set(p[0], 0.002, p[1]); });
-  line.visible = false;
-  if (pts.length === 1 && h && !near) { // podgląd: drzwi rosną za krzyżykiem
-    place(pts[0], h);
-    line.position.set((pts[0][0] + h[0]) / 2, 0.002, (pts[0][1] + h[1]) / 2); line.scale.x = Math.hypot(h[0] - pts[0][0], h[1] - pts[0][1]); line.rotation.y = Math.atan2(-(h[1] - pts[0][1]), h[0] - pts[0][0]); line.visible = true;
-  } else if (pts.length === 1) door.visible = false;
-  $('add').disabled = !h || !!near;
-  $('add').hidden = $('cross').hidden = pts.length === 2;
-  $('back').hidden = pts.length === 0; $('ok').hidden = pts.length !== 2;
-  $('add').textContent = pts.length ? 'Dodaj prawy róg' : 'Dodaj lewy róg';
-  $('ok').textContent = done ? 'Popraw' : 'Gotowe';
-  if (!tracking) say('Porusz powoli telefonem, żeby rozpoznał pokój.');
-  else if (pts.length === 2) say(done ? 'Możesz obejść drzwi dookoła.' : 'Przeciągnij róg, żeby go poprawić, albo środek, żeby przesunąć drzwi.');
-  else if (!h && performance.now() - lastOk > 400) say('Wyceluj niżej, w podłogę.');
-  else say(pts.length ? 'Teraz wyceluj w prawy dolny róg otworu.' : 'Wyceluj krzyżykiem w lewy dolny róg otworu, tam gdzie styka się z podłogą.');
+function place() {
+  const p = q.map(([x, y]) => [box.x + x * box.w, box.y + y * box.h]);
+  if (pic.naturalWidth) pic.style.transform = `matrix3d(${warp(pic.naturalWidth, pic.naturalHeight, p).map((v) => v.toFixed(10)).join()})`;
+  handles.forEach((b, i) => { b.style.left = p[i][0] + 'px'; b.style.top = p[i][1] + 'px'; });
 }
-$('add').onclick = () => { const h = aim(); if (h && pts.length < 2) { pts.push(h); if (pts.length === 2) place(...pts); } };
-$('back').onclick = () => { pts = done ? pts : pts.slice(0, -1); done = false; if (!pts.length) door.visible = false; };
-$('ok').onclick = () => { done = !done; };
+function layout() {
+  if (phase !== 'still') return;
+  const W = stage.clientWidth, H = stage.clientHeight, k = Math.min(W / still.width, H / still.height), w = still.width * k, h = still.height * k;
+  box = { x: (W - w) / 2, y: (H - h) / 2, w, h };
+  Object.assign(still.style, { left: box.x + 'px', top: box.y + 'px', width: w + 'px', height: h + 'px' });
+  place();
+}
+new ResizeObserver(layout).observe(stage);
+function loupe(i) {
+  const [x, y] = q[i], c = lens.getContext('2d'), r = still.width / box.w * 20, left = box.x + x * box.w < stage.clientWidth / 2;
+  lens.hidden = false; lens.style.left = left ? 'auto' : '8px'; lens.style.right = left ? '8px' : 'auto';
+  c.fillStyle = '#14181a'; c.fillRect(0, 0, 280, 280); c.drawImage(still, x * still.width - r, y * still.height - r, 2 * r, 2 * r, 0, 0, 280, 280);
+  c.lineWidth = 2;
+  for (const [s, o] of [['#000', 1], ['#fff', 0]]) { c.strokeStyle = s; c.beginPath(); c.moveTo(140 + o, 95); c.lineTo(140 + o, 185); c.moveTo(95, 140 + o); c.lineTo(185, 140 + o); c.stroke(); }
+}
 
-let drag = null;
-canvas.onpointerdown = (e) => {
-  if (pts.length !== 2 || done || drag) return;
-  const h = hit(e.clientX, e.clientY); if (!h) return;
-  const near = pts.map((p) => { const s = toScreen(p); return s ? Math.hypot(s[0] - e.clientX, s[1] - e.clientY) : 1e9; });
-  const i = near[0] < near[1] ? 0 : 1;
-  drag = { id: e.pointerId, i: near[i] < 60 ? i : -1, from: h, pts: pts.map((p) => p.slice()) };
-  canvas.setPointerCapture(e.pointerId);
-};
-canvas.onpointermove = (e) => {
-  if (!drag || e.pointerId !== drag.id) return;
-  const h = hit(e.clientX, e.clientY); if (!h) return;
-  const n = drag.pts.map((p, k) => (drag.i === -1 || drag.i === k ? [p[0] + h[0] - drag.from[0], p[1] + h[1] - drag.from[1]] : p));
-  if (Math.hypot(n[0][0] - n[1][0], n[0][1] - n[1][1]) > 0.15) { pts = n; place(...pts); }
-};
-canvas.onpointerup = canvas.onpointercancel = () => { drag = null; };
+const v3 = new THREE.Vector3();
+/** Klatka z aparatu i położenie telefonu z tej samej chwili; wołane, zanim narysują się drzwi. */
+function capture() {
+  wantShot = false;
+  still.width = canvas.width; still.height = canvas.height; still.getContext('2d').drawImage(canvas, 0, 0);
+  shot = { view: camera.matrixWorldInverse.elements.slice(), inv: camera.projectionMatrixInverse.clone() };
+  const was = door.visible && corners(door.userData.p).map((c) => { v3.set(...c).applyMatrix4(camera.matrixWorldInverse); if (v3.z > -0.1) return null; v3.applyMatrix4(camera.projectionMatrix); return [(v3.x + 1) / 2, (1 - v3.y) / 2]; });
+  phase = 'still'; ui(); box = { w: still.width, h: still.height }; // tymczasowo, dla proporcji
+  if (was && was.every((c) => c && c.every((n) => n >= 0 && n <= 1)) && convex(was)) q = was;
+  else { const a = still.width / still.height; let h = 0.6, w = (h * width) / height / a; if (w > 0.7) { h *= 0.7 / w; w = 0.7; } q = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([x, y]) => [0.5 + x * w / 2, 0.5 + y * h / 2]); }
+  layout();
+}
+function put() {
+  const uv = q.map(([x, y]) => { v3.set(x * 2 - 1, 1 - y * 2, 0.5).applyMatrix4(shot.inv); return [v3.x / -v3.z, v3.y / -v3.z]; });
+  const all = [...views, { view: shot.view, uv }].slice(-4);
+  let f = fitOpening(all), used = all;
+  if (all.length > 1 && (!f || f.err > 0.03)) { used = all.slice(-1); f = fitOpening(used); } // telefon zgubił orientację: licz od nowa
+  if (!f || f.err > 0.06) { $('hint').textContent = 'Te rogi nie tworzą prostokąta. Popraw kółka i spróbuj ponownie.'; return; }
+  views = used;
+  const [x, y, z, yaw, lw, lh] = f.p, sx = Math.exp(lw) / width, sy = Math.exp(lh) / height;
+  door.userData.p = f.p; door.position.set(x, y, z); door.rotation.y = yaw; door.scale.set(sx, sy, sx); door.visible = true;
+  note = Math.abs(sy / sx - 1) > 0.07 ? `Otwór jest ${sy > sx ? 'wyższy' : 'szerszy'}, niż pozwalają proporcje drzwi, więc są rozciągnięte.` : '';
+  phase = 'live'; ui();
+}
+$('main').onclick = () => { if (phase === 'live') wantShot = true; else put(); };
+$('left').onclick = () => { if (phase === 'live') { views = []; door.visible = false; note = ''; } phase = 'live'; ui(); };
 
-const size = () => { const r = Math.min(devicePixelRatio, 2); canvas.width = innerWidth * r; canvas.height = innerHeight * r; };
+// rozmiar bierzemy z elementu, nie z okna: pasek Safari potrafi je rozjechać i zniekształcić obraz
+const size = () => { const r = Math.min(devicePixelRatio, 2), w = Math.round(canvas.clientWidth * r), h = Math.round(canvas.clientHeight * r); if (w && h && (canvas.width !== w || canvas.height !== h)) { canvas.width = w; canvas.height = h; } };
 const module = {
   name: 'drzwi',
   onStart: ({ canvas: c, GLctx }) => {
     renderer = new THREE.WebGLRenderer({ canvas: c, context: GLctx, alpha: false, antialias: true });
     renderer.autoClear = false; renderer.setPixelRatio(1); renderer.setSize(c.width, c.height, false);
     XR8.XrController.updateCameraProjectionMatrix({ origin: { x: 0, y: 1.5, z: 0 }, facing: { w: 1, x: 0, y: 0, z: 0 }, cam: { pixelRectWidth: c.width, pixelRectHeight: c.height, nearClipPlane: 0.01, farClipPlane: 200 } });
-    $('start').hidden = true; $('ui').hidden = false;
+    $('start').hidden = true; $('ui').hidden = false; ui();
   },
   onUpdate: ({ processCpuResult: { reality } }) => {
     if (!reality) return;
@@ -89,9 +112,13 @@ const module = {
     if (rotation) camera.quaternion.copy(rotation);
     if (position) camera.position.copy(position);
     camera.updateMatrixWorld(true);
-    update();
+    if (phase === 'live') ui();
   },
-  onRender: () => { if (!renderer) return; renderer.resetState(); renderer.clearDepth(); renderer.render(scene, camera); renderer.resetState(); },
+  onRender: () => {
+    if (!renderer) return;
+    renderer.resetState(); if (wantShot) capture(); // na płótnie jest teraz sam obraz z aparatu
+    renderer.clearDepth(); renderer.render(scene, camera); renderer.resetState();
+  },
   onCanvasSizeChange: ({ canvasWidth, canvasHeight }) => renderer?.setSize(canvasWidth, canvasHeight, false),
   onCameraStatusChange: ({ status }) => { if (status === 'failed') { XR8.stop(); fail('Nie ma dostępu do aparatu. Zezwól na aparat w ustawieniach Safari i spróbuj ponownie.'); } },
   onException: (e) => { console.error(e); fail(`AR nie uruchomił się: ${e?.message ?? e}`); },
@@ -104,7 +131,7 @@ const engine = new Promise((ok, no) => {
   setTimeout(() => no(new Error('silnik AR nie odpowiada')), 120000);
 });
 const model = new GLTFLoader().loadAsync('model.glb').then(({ scene: m }) => {
-  const b = new THREE.Box3().setFromObject(m); width = b.max.x - b.min.x;
+  const b = new THREE.Box3().setFromObject(m); width = b.max.x - b.min.x; height = b.max.y - b.min.y;
   m.position.set(-(b.min.x + b.max.x) / 2, -b.min.y, -b.max.z); door.add(m); // środek dołu, przód na linii otworu
 });
 engine.catch(() => {}); model.catch(() => {});
@@ -126,5 +153,5 @@ $('go').onclick = async () => {
     XR8.run({ canvas, ...(window.arTest && { allowedDevices: XR8.XrConfig.device().ANY }) });
   } catch (e) { console.error(e); fail(`AR nie uruchomił się: ${e.message}`); }
 };
-addEventListener('resize', () => { if (renderer) size(); });
-window.ar = { camera, door, model, get pts() { return pts; }, get width() { return width; }, step(p, q) { tracking = true; camera.position.set(...p); camera.lookAt(...q); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); camera.updateMatrixWorld(true); update(); }, demo() { size(); renderer = new THREE.WebGLRenderer({ canvas, antialias: true }); renderer.setClearColor(0xb9b2a6); renderer.setSize(canvas.width, canvas.height, false); $('start').hidden = true; $('ui').hidden = false; }, draw() { renderer.clear(); renderer.render(scene, camera); } };
+new ResizeObserver(() => { if (renderer) size(); }).observe(canvas);
+if (location.hash === '#test') window.ar = { THREE, scene, camera, door, model, get views() { return views; }, get q() { return q; }, set q(v) { q = v; place(); }, start() { size(); renderer = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: true }); renderer.autoClear = false; renderer.setPixelRatio(1); renderer.setSize(canvas.width, canvas.height, false); camera.aspect = canvas.width / canvas.height; camera.updateProjectionMatrix(); $('start').hidden = true; $('ui').hidden = false; }, frame(pos, look, room) { tracking = true; camera.position.set(...pos); camera.lookAt(...look); camera.updateMatrixWorld(true); renderer.setClearColor(0xb9b2a6); renderer.clear(); renderer.render(room, camera); if (phase === 'live') ui(); module.onRender(); } };

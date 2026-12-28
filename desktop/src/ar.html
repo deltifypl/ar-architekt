@@ -10,11 +10,16 @@ html,body{margin:0;height:100%;overflow:hidden;background:#14181a;color:#fff;fon
 #start small{color:#a3afb0;font-size:12px}#start a{color:inherit}
 #ui{position:fixed;inset:0;pointer-events:none}
 #hint{position:absolute;top:max(12px,env(safe-area-inset-top));left:16px;right:16px;margin:0;padding:12px 14px;border-radius:12px;background:#14181ad9;font-size:16px}
-#cross{position:absolute;left:50%;top:50%;width:44px;height:44px;margin:-22px;border:2px solid #fff;border-radius:50%;box-shadow:0 0 0 1px #0008,inset 0 0 0 1px #0008}
-#cross::after{content:"";position:absolute;left:50%;top:50%;width:6px;height:6px;margin:-3px;border-radius:50%;background:#4fc4b8;box-shadow:0 0 0 1px #000a}
+#still-box{position:absolute;inset:0;background:#14181a;pointer-events:auto}
+#stage{position:absolute;left:0;right:0;top:calc(max(12px,env(safe-area-inset-top)) + 84px);bottom:calc(max(20px,env(safe-area-inset-bottom)) + 76px);overflow:hidden;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+#still,#przod{position:absolute;left:0;top:0;max-width:none;pointer-events:none}#przod{transform-origin:0 0;opacity:.75}
+.h{position:absolute;width:48px;height:48px;margin:-24px 0 0 -24px;padding:0;border:0;background:none;touch-action:none}
+.h::after{content:"";position:absolute;inset:13px;border:3px solid #fff;border-radius:50%;box-shadow:0 0 0 2px #0b6b63}.h:focus-visible{outline:3px solid #fff;border-radius:50%}
+#lens{position:absolute;top:8px;width:140px;height:140px;border:3px solid #fff;border-radius:50%;pointer-events:none}
 #bar{position:absolute;left:16px;right:16px;bottom:max(20px,env(safe-area-inset-bottom));display:flex;gap:10px}#bar .b{pointer-events:auto}
 </style></head><body><canvas id="cam"></canvas>
-<div id="ui" hidden><p id="hint" role="status"></p><div id="cross"></div><div id="bar"><button class="b s" id="back" hidden>Cofnij</button><button class="b" id="add" disabled>Dodaj lewy róg</button><button class="b" id="ok" hidden>Gotowe</button></div></div>
-<div id="start"><h1>Ustaw drzwi w otworze</h1><p>Stań 2–3 metry od otworu, tak żeby było widać podłogę. Wskażesz jego lewy i prawy dolny róg.</p><p>Drzwi dopasują się do tej szerokości. Wymiar sprawdź miarką.</p><p id="msg" role="alert" hidden></p><button class="b" id="go">Włącz aparat</button>
+<div id="ui" hidden><div id="still-box" hidden><div id="stage"><canvas id="still"></canvas><img id="przod" src="przod.png" alt=""><canvas id="lens" width="280" height="280" hidden></canvas></div></div>
+<p id="hint" role="status"></p><div id="bar"><button class="b s" id="left" hidden>Wróć</button><button class="b" id="main" disabled>Zatrzymaj obraz</button></div></div>
+<div id="start"><h1>Ustaw drzwi w otworze</h1><p>Stań 2–3 metry od otworu. Zatrzymasz obraz i zaznaczysz cztery rogi otworu.</p><p>Drzwi dopasują się do zaznaczonych rogów. Wymiar sprawdź miarką.</p><p id="msg" role="alert" hidden></p><button class="b" id="go">Włącz aparat</button>
 <small>Obraz z aparatu nie opuszcza telefonu. Silnik AR: Niantic Spatial, © 2026 Niantic Spatial, Inc., bez gwarancji, na <a href="xr/LICENSE">licencji XR Engine</a>.</small></div>
 <script id="xr" src="xr/xr.js" async data-preload-chunks="slam"></script><script>/*APP*/</script></body></html>

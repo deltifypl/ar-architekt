@@ -31,10 +31,11 @@ Strona z kodu QR (`macos/telefon.html`) dla widoków z przodu ma przycisk „Wst
 - To płaski obraz drzwi od przodu: przy zdjęciu z dużego kąta nie widać grubości ramy.
 
 ## Ustawianie w otworze na żywo (próba)
-Strona z kodu QR otwiera `src/ar.html` przez HTTPS: aparat na żywo, dwa dolne rogi otworu wskazane krzyżykiem, drzwi między nimi, poprawianie palcem.
+Strona z kodu QR otwiera `src/ar.html` przez HTTPS: zatrzymany obraz z aparatu, cztery rogi otworu zaznaczone palcem z lupą, drzwi w tym miejscu na żywo.
+- `src/arfit.js` liczy położenie z rogów. Jedna klatka: odległość z podłogi, którą ocenia silnik. „Popraw” z innego miejsca: odległość wyliczona z dwóch widoków, niezależnie od podłogi.
 - Śledzenie ruchu: `@8thwall/engine-binary` 1.0.0 (Niantic Spatial, zamknięty kod, własna licencja). Nie jest w repo, pobiera go `npm ci`. Kopiujemy tylko `xr.js`, `xr-slam.js` i `LICENSE`, bez zmian.
 - **Licencja:** niedozwolone w płatnym produkcie, którego wartość wynika głównie z silnika; właściciel może ją wypowiedzieć z 5-dniowym terminem. Przed sprzedażą do sprawdzenia przez prawnika.
-- Skala świata nie jest znana, więc odległość rogów przyjmujemy za szerokość drzwi. To nie jest pomiar.
+- Skala świata nie jest znana, więc drzwi są rozciągane do rogów. To nie jest pomiar.
 - HTTPS: tunel Cloudflare (`macos/Tunnel.swift`, `cloudflared` 2026.12.2, Apache 2.0). Startuje przy pierwszym kodzie QR i kończy się razem z aplikacją. Adres jest publiczny dla każdego, kto ma link; bez internetu zostaje adres w Wi-Fi, bez AR na żywo.
 - Darmowy tunel służy do testów (bez gwarancji działania). Dla klientów potrzebny będzie stały hosting.
 
