@@ -1,0 +1,32 @@
+<!DOCTYPE html><html lang="pl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Arvidi – makieta A, Ściana</title>
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Familjen+Grotesk:wght@400..700&display=swap" rel="stylesheet">
+<style>
+:root{--zolty:#f0b71c;--atrament:#17191a;--podloga:#a9a59c}
+*{box-sizing:border-box}body{margin:0;font:18px/1.5 "Familjen Grotesk",sans-serif;color:var(--atrament);background:#fff}
+::selection{background:var(--atrament);color:var(--zolty)}:focus-visible{outline:3px solid var(--atrament);outline-offset:3px}
+#hero{position:relative;height:100svh;min-height:620px;background:var(--zolty);overflow:hidden}#pokoj{position:absolute;inset:0;width:100%;height:100%;display:block}
+.pas{position:absolute;inset:0 0 auto;display:flex;align-items:baseline;gap:32px;padding:26px 48px}.pas b{font-size:28px;letter-spacing:-.03em;margin-right:auto}a{color:inherit;text-underline-offset:5px;text-decoration-thickness:1.5px}.pas a{text-decoration:none;font-weight:500}.pas a:hover{text-decoration:underline}
+h1{position:absolute;left:48px;top:15vh;margin:0;width:min(52vw,820px);font-size:clamp(44px,5.7vw,92px);line-height:.98;letter-spacing:-.035em;font-weight:600;text-wrap:balance}
+.opis{position:absolute;left:48px;top:calc(15vh + clamp(44px,5.7vw,92px)*2.94 + 34px);width:min(440px,40vw);font-size:20px}.opis p{margin:0 0 26px}
+.b{display:inline-block;background:var(--atrament);color:#fff;text-decoration:none;font-weight:600;padding:15px 24px;border-radius:3px;transition:background-color .15s}.b:hover{background:#36403e}
+.rog{position:absolute;width:44px;height:44px;margin:-22px;border:0;background:none;padding:0;cursor:pointer}.rog::before{content:"";position:absolute;inset:11px;border:3px solid var(--atrament);background:#fff;border-radius:50%;transition:transform .3s cubic-bezier(.16,1,.3,1),background-color .2s}.rog:hover::before{transform:scale(1.25)}.rog.ok::before{background:var(--atrament);box-shadow:inset 0 0 0 3px #fff}
+.ster{position:absolute;right:48px;bottom:44px;display:grid;justify-items:end;gap:12px}#wzory{display:flex;gap:10px}#wzory button{width:46px;height:88px;padding:5px;border:2px solid transparent;border-radius:3px;background:none;cursor:pointer}#wzory button:hover{border-color:rgb(23 25 26/.35)}#wzory button[aria-pressed=true]{border-color:var(--atrament)}#wzory svg{width:100%;height:100%;display:block}
+#od-nowa{border:0;background:none;font:inherit;font-size:16px;font-weight:500;color:inherit;padding:8px 0;text-decoration:underline;text-underline-offset:5px;cursor:pointer}
+.sr{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
+#droga{padding:130px 48px 0;background:#fff}h2{font-size:clamp(34px,4.2vw,64px);line-height:1;letter-spacing:-.03em;font-weight:600;margin:0 0 72px;max-width:15ch}
+.linia{display:grid;grid-template-columns:1fr 1fr 1.25fr;align-items:end;border-bottom:14px solid var(--podloga);margin:0 -48px;padding:0 48px}.linia>div>div{height:min(56vh,520px)}.linia svg{height:100%;display:block}
+.tel{height:min(66vh,620px)!important;aspect-ratio:.49;border:9px solid var(--atrament);border-bottom-width:9px;border-radius:38px;background:linear-gradient(var(--zolty) 82%,var(--podloga) 82%);position:relative;overflow:hidden;margin-bottom:-0px}.tel svg{position:absolute;height:66%;left:50%;bottom:16%;transform:translateX(-50%)}
+.podpis{display:grid;grid-template-columns:1fr 1fr 1.25fr;padding:26px 0 120px}.podpis p{margin:0;max-width:30ch}.podpis strong{display:block;font-size:22px;letter-spacing:-.01em}
+@media(max-width:760px){.pas{padding:20px;gap:18px}.pas a:not(:last-child){display:none}h1{left:20px;right:20px;width:auto;top:78px;font-size:39px}.opis{left:20px;right:20px;top:auto;bottom:20px;width:auto}.opis p{font-size:16px;line-height:1.4;margin-bottom:12px}.opis .b{display:block;text-align:center}.ster{right:14px;bottom:auto;top:50%}#wzory{flex-direction:column}#wzory button{width:44px;height:76px}.ster{top:39%!important}#od-nowa{display:none}
+#droga{padding:80px 20px 0}h2{margin-bottom:40px}.linia{margin:0 -20px;padding:0 20px;grid-template-columns:1fr 1fr 1.4fr;gap:10px}.linia>div>div{height:190px}.linia>div>div svg{height:100%;max-width:100%}.tel{height:270px!important;border-width:5px;border-radius:22px}.tel svg{height:66%!important}.podpis{grid-template-columns:1fr;gap:22px;padding-bottom:70px}}
+</style></head><body>
+<header id="hero"><canvas id="pokoj" aria-label="Stalowe drzwi ze szkłem w otworze żółtej ściany, słońce rzuca ich cień na podłogę" role="img"></canvas>
+<div class="pas"><b>arvidi</b><a href="#droga">Jak to działa</a><a href="#droga">Pytania</a></div>
+<h1>Klient widzi drzwi w swoim otworze, zanim je zamówi</h1>
+<button class="rog" aria-label="Lewy górny róg otworu"></button><button class="rog" aria-label="Prawy górny róg otworu"></button><button class="rog" aria-label="Prawy dolny róg otworu"></button><button class="rog" aria-label="Lewy dolny róg otworu"></button>
+<div class="opis"><p>Wrzucasz rysunek DXF i pokazujesz kod QR. Klient zaznacza telefonem cztery rogi otworu, a drzwi stają na miejscu.</p><a class="b" href="#droga">Wgraj rysunek DXF</a></div>
+<div class="ster"><button id="od-nowa"></button><div id="wzory"></div></div><p id="pow" class="sr" role="status"></p></header>
+<section id="droga"><h2>Te same drzwi od rysunku do telefonu</h2>
+<div class="linia"><div><div data-drzwi="Wzór 1" data-linia></div></div><div><div data-drzwi="Wzór 1"></div></div><div><div class="tel" data-drzwi="Wzór 1"></div></div></div>
+<div class="podpis"><p><strong>Twój plik DXF</strong>Ten sam, który idzie na produkcję. Nic nie rysujesz drugi raz.</p><p><strong>Model w skali 1:1</strong>Powstaje z linii rysunku. Wymiar bierze z pliku.</p><p><strong>Telefon klienta</strong>Otwiera link z kodu QR. Niczego nie instaluje.</p></div></section>
+<script type="module" src="a.min.js"></script></body></html>
