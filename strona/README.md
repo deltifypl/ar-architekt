@@ -7,4 +7,4 @@ cd ../desktop && npm install
 cd ../strona && node build.mjs
 ```
 
-Gotowe pliki są w `strona/dist/`. Wystarczy wgrać je na zwykły hosting z HTTPS.
+Gotowe pliki są w `strona/dist/`. `./publikuj.sh` buduje stronę i publikuje ją na https://arvidi.deltify.pl (GitHub Pages, gałąź `gh-pages`).

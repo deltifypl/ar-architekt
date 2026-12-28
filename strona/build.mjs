@@ -10,4 +10,5 @@ cpSync(F + 'files/familjen-grotesk-latin-wght-normal.woff2', O + 'familjen-latin
 for (const f of ['index.html', 'favicon.svg', 'share.jpg']) if (existsSync(S + f)) cpSync(S + f, O + f);
 const three = readFileSync(D + 'node_modules/three/LICENSE', 'utf8'), font = readFileSync(F + 'LICENSE', 'utf8');
 writeFileSync(O + 'licencje.txt', `three.js (MIT)\n\n${three}\n\n${'='.repeat(60)}\nFamiljen Grotesk (SIL OFL 1.1)\n\n${font}`);
+writeFileSync(O + 'CNAME', 'arvidi.deltify.pl\n'); writeFileSync(O + '.nojekyll', ''); // GitHub Pages
 console.log('strona/dist gotowe');
