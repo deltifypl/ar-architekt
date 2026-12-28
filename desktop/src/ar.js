@@ -1,16 +1,16 @@
 // Strona telefonu: drzwi na żywo między dwoma rogami otworu. Śledzenie ruchu: 8th Wall (XR8), rysowanie: three.js.
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { corners, fitOpening } from './arfit.js';
+import { doorMatrix, fitOpening, lensCheck, onRays } from './arfit.js';
 
 const $ = (id) => document.getElementById(id), canvas = $('cam'), still = $('still'), stage = $('stage'), pic = $('przod'), lens = $('lens');
 const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(60, 1, 0.01, 200);
 camera.position.set(0, 1.5, 0);
 scene.add(new THREE.HemisphereLight(0xffffff, 0x8a8f90, 2.2));
 const sun = new THREE.DirectionalLight(0xffffff, 2); sun.position.set(-2, 4, 3); scene.add(sun);
-const door = new THREE.Group(); door.visible = false; scene.add(door);
+const door = new THREE.Group(); door.visible = false; door.matrixAutoUpdate = false; scene.add(door);
 
-let renderer, width = 1, height = 1, tracking = false, phase = 'live', wantShot = false, shot = null, views = [], note = '';
+let renderer, width = 1, height = 1, tracking = false, phase = 'live', wantShot = 0, calm = 0, shot = null, views = [], note = '';
 let q = [], box = null; // rogi 0–1 na zatrzymanym obrazie: lewy górny, prawy górny, prawy dolny, lewy dolny
 const fail = (t) => { $('start').hidden = false; $('go').disabled = false; $('go').textContent = 'Spróbuj ponownie'; $('msg').textContent = t; $('msg').hidden = false; $('ui').hidden = true; };
 
@@ -19,8 +19,8 @@ function ui() {
   $('still-box').hidden = live;
   $('left').hidden = live && !set; $('left').textContent = live ? 'Od nowa' : 'Wróć';
   $('main').textContent = live ? (set ? 'Popraw' : 'Zatrzymaj obraz') : 'Postaw drzwi';
-  $('main').disabled = live && !tracking;
-  const t = !live ? 'Przeciągnij cztery kółka na rogi otworu.'
+  $('main').disabled = live && (!tracking || !!wantShot);
+  const t = live && wantShot ? 'Trzymaj telefon nieruchomo…' : !live ? 'Przeciągnij cztery kółka na rogi otworu.'
     : !tracking ? 'Porusz powoli telefonem, żeby rozpoznał pokój.'
     : set ? note || (views.length < 2 ? 'Zrób 2 kroki w bok. Jeśli drzwi odstają, stuknij Popraw.' : 'Możesz obejść drzwi dookoła.')
     : 'Przejdź powoli krok w bok i z powrotem. Potem pokaż cały otwór i zatrzymaj obraz.';
@@ -67,13 +67,23 @@ function loupe(i) {
   for (const [s, o] of [['#000', 1], ['#fff', 0]]) { c.strokeStyle = s; c.beginPath(); c.moveTo(140 + o, 95); c.lineTo(140 + o, 185); c.moveTo(95, 140 + o); c.lineTo(185, 140 + o); c.stroke(); }
 }
 
+// tylko liczby (kąty, odległości, błędy), bez obrazu: trafiają do dziennika na Macu, który pokazał kod
+const info = {}, num = (x) => +(+x).toFixed(4);
+const report = (what, o) => { fetch('diag?' + new URLSearchParams({ d: JSON.stringify({ what, ...info, ...o }) })).catch(() => {}); };
+const last = { q: new THREE.Quaternion(), p: new THREE.Vector3() }; let turn = 0, shift = 0;
+/** Ruch telefonu między klatkami; obraz zatrzymujemy, gdy ustanie, bo ruch rozmywa rogi i rozjeżdża je z położeniem. */
+function motion() {
+  turn = last.q.angleTo(camera.quaternion); shift = last.p.distanceTo(camera.position);
+  last.q.copy(camera.quaternion); last.p.copy(camera.position);
+  calm = turn < 0.003 && shift < 0.004 ? calm + 1 : 0;
+}
 const v3 = new THREE.Vector3();
 /** Klatka z aparatu i położenie telefonu z tej samej chwili; wołane, zanim narysują się drzwi. */
 function capture() {
-  wantShot = false;
+  info.czekal = Math.round(performance.now() - wantShot); info.obrot = num(turn); info.przesuniecie = num(shift); wantShot = 0;
   still.width = canvas.width; still.height = canvas.height; still.getContext('2d').drawImage(canvas, 0, 0);
   shot = { view: camera.matrixWorldInverse.elements.slice(), inv: camera.projectionMatrixInverse.clone() };
-  const was = door.visible && corners(door.userData.p).map((c) => { v3.set(...c).applyMatrix4(camera.matrixWorldInverse); if (v3.z > -0.1) return null; v3.applyMatrix4(camera.projectionMatrix); return [(v3.x + 1) / 2, (1 - v3.y) / 2]; });
+  const was = door.visible && door.userData.c.map((c) => { v3.set(...c).applyMatrix4(camera.matrixWorldInverse); if (v3.z > -0.1) return null; v3.applyMatrix4(camera.projectionMatrix); return [(v3.x + 1) / 2, (1 - v3.y) / 2]; });
   phase = 'still'; ui(); box = { w: still.width, h: still.height }; // tymczasowo, dla proporcji
   if (was && was.every((c) => c && c.every((n) => n >= 0 && n <= 1)) && convex(was)) q = was;
   else { const a = still.width / still.height; let h = 0.6, w = (h * width) / height / a; if (w > 0.7) { h *= 0.7 / w; w = 0.7; } q = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([x, y]) => [0.5 + x * w / 2, 0.5 + y * h / 2]); }
@@ -83,15 +93,19 @@ function put() {
   const uv = q.map(([x, y]) => { v3.set(x * 2 - 1, 1 - y * 2, 0.5).applyMatrix4(shot.inv); return [v3.x / -v3.z, v3.y / -v3.z]; });
   const all = [...views, { view: shot.view, uv }].slice(-4);
   let f = fitOpening(all), used = all;
-  if (all.length > 1 && (!f || f.err > 0.03)) { used = all.slice(-1); f = fitOpening(used); } // telefon zgubił orientację: licz od nowa
-  if (!f || f.err > 0.06) { $('hint').textContent = 'Te rogi nie tworzą prostokąta. Popraw kółka i spróbuj ponownie.'; return; }
+  if (all.length > 1 && (!f || f.err > 0.05)) { used = all.slice(-1); f = fitOpening(used); } // telefon zgubił orientację: licz od nowa
+  if (!f || f.err > 0.15) { $('hint').textContent = 'Te rogi nie tworzą prostokąta. Popraw kółka i spróbuj ponownie.'; return; }
   views = used;
-  const [x, y, z, yaw, lw, lh] = f.p, sx = Math.exp(lw) / width, sy = Math.exp(lh) / height;
-  door.userData.p = f.p; door.position.set(x, y, z); door.rotation.y = yaw; door.scale.set(sx, sy, sx); door.visible = true;
+  const [, , , , lw, lh] = f.p, sx = Math.exp(lw) / width, sy = Math.exp(lh) / height;
+  const c = onRays(used.at(-1), f.p), m = doorMatrix(c, f.p, width, height, sx);
+  if (!m) return;
+  door.userData.c = c; door.matrix.fromArray(m); door.matrixWorldNeedsUpdate = true; door.visible = true;
+  const P = camera.projectionMatrix.elements;
+  report('drzwi', { klatek: used.length, odrzucone: all.length - used.length, blad: num(f.err), p: f.p.map(num), kamery: used.map((v) => { const e = new THREE.Matrix4().fromArray(v.view).invert().elements; return [e[12], e[13], e[14]].map(num); }), uv: used.map((v) => v.uv.map((a) => a.map(num))), obiektyw: lensCheck(used), rzut: [P[0], P[5], P[8], P[9]].map(num), ekran: [canvas.clientWidth, canvas.clientHeight, canvas.width, canvas.height] });
   note = Math.abs(sy / sx - 1) > 0.07 ? `Otwór jest ${sy > sx ? 'wyższy' : 'szerszy'}, niż pozwalają proporcje drzwi, więc są rozciągnięte.` : '';
   phase = 'live'; ui();
 }
-$('main').onclick = () => { if (phase === 'live') wantShot = true; else put(); };
+$('main').onclick = () => { if (phase === 'live') { wantShot = performance.now(); calm = 0; ui(); } else put(); };
 $('left').onclick = () => { if (phase === 'live') { views = []; door.visible = false; note = ''; } phase = 'live'; ui(); };
 
 // rozmiar bierzemy z elementu, nie z okna: pasek Safari potrafi je rozjechać i zniekształcić obraz
@@ -112,11 +126,12 @@ const module = {
     if (rotation) camera.quaternion.copy(rotation);
     if (position) camera.position.copy(position);
     camera.updateMatrixWorld(true);
+    motion();
     if (phase === 'live') ui();
   },
   onRender: () => {
     if (!renderer) return;
-    renderer.resetState(); if (wantShot) capture(); // na płótnie jest teraz sam obraz z aparatu
+    renderer.resetState(); if (wantShot && (calm >= 6 || performance.now() - wantShot > 2500)) capture(); // na płótnie jest teraz sam obraz z aparatu
     renderer.clearDepth(); renderer.render(scene, camera); renderer.resetState();
   },
   onCanvasSizeChange: ({ canvasWidth, canvasHeight }) => renderer?.setSize(canvasWidth, canvasHeight, false),
@@ -132,7 +147,7 @@ const engine = new Promise((ok, no) => {
 });
 const model = new GLTFLoader().loadAsync('model.glb').then(({ scene: m }) => {
   const b = new THREE.Box3().setFromObject(m); width = b.max.x - b.min.x; height = b.max.y - b.min.y;
-  m.position.set(-(b.min.x + b.max.x) / 2, -b.min.y, -b.max.z); door.add(m); // środek dołu, przód na linii otworu
+  m.traverse((o) => { o.frustumCulled = false; }); m.position.set(-(b.min.x + b.max.x) / 2, -b.min.y, -b.max.z); door.add(m); // środek dołu, przód na linii otworu
 });
 engine.catch(() => {}); model.catch(() => {});
 let ready = false;
@@ -154,4 +169,4 @@ $('go').onclick = async () => {
   } catch (e) { console.error(e); fail(`AR nie uruchomił się: ${e.message}`); }
 };
 new ResizeObserver(() => { if (renderer) size(); }).observe(canvas);
-if (location.hash === '#test') window.ar = { THREE, scene, camera, door, model, get views() { return views; }, get q() { return q; }, set q(v) { q = v; place(); }, start() { size(); renderer = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: true }); renderer.autoClear = false; renderer.setPixelRatio(1); renderer.setSize(canvas.width, canvas.height, false); camera.aspect = canvas.width / canvas.height; camera.updateProjectionMatrix(); $('start').hidden = true; $('ui').hidden = false; }, frame(pos, look, room) { tracking = true; camera.position.set(...pos); camera.lookAt(...look); camera.updateMatrixWorld(true); renderer.setClearColor(0xb9b2a6); renderer.clear(); renderer.render(room, camera); if (phase === 'live') ui(); module.onRender(); } };
+if (location.hash === '#test') window.ar = { THREE, scene, camera, door, model, get views() { return views; }, get q() { return q; }, set q(v) { q = v; place(); }, start() { size(); renderer = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: true }); renderer.autoClear = false; renderer.setPixelRatio(1); renderer.setSize(canvas.width, canvas.height, false); camera.aspect = canvas.width / canvas.height; camera.updateProjectionMatrix(); $('start').hidden = true; $('ui').hidden = false; }, frame(pos, look, room) { tracking = true; camera.position.set(...pos); camera.lookAt(...look); camera.updateMatrixWorld(true); renderer.setClearColor(0xb9b2a6); renderer.clear(); renderer.render(room, camera); motion(); if (phase === 'live') ui(); module.onRender(); } };

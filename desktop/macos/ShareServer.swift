@@ -61,6 +61,17 @@ final class ShareServer {
         } catch { then(.failure(error)) }
     }
 
+    /// Dziennik prób AR (same liczby): ~/Library/Logs/AR Architekt/proby.log, najwyżej 1 MB.
+    private static func note(_ url: String) {
+        guard let d = URLComponents(string: url)?.queryItems?.first(where: { $0.name == "d" })?.value?.prefix(4000),
+              let base = FileManager.default.urls(for: .libraryDirectory, in: .userDomainMask).first else { return }
+        let dir = base.appendingPathComponent("Logs/AR Architekt"), f = dir.appendingPathComponent("proby.log")
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let old = (try? Data(contentsOf: f)) ?? Data()
+        let row = "\(ISO8601DateFormatter().string(from: Date())) \(d.filter { !$0.isNewline })\n"
+        if old.count < 1_000_000 { try? (old + Data(row.utf8)).write(to: f) }
+    }
+
     /// Pliki silnika AR z paczki aplikacji; tylko te trzy i tylko przy ważnym kodzie.
     private static func engine(_ path: String, known: Bool) -> (type: String, data: Data, download: String?)? {
         let types = ["xr/xr.js": "text/javascript; charset=utf-8", "xr/xr-slam.js": "text/javascript; charset=utf-8", "xr/LICENSE": "text/plain; charset=utf-8"]
@@ -88,6 +99,7 @@ final class ShareServer {
         let line = String(decoding: req, as: UTF8.self).prefix { $0 != "\r\n" && $0 != "\r" }.split(separator: " ")
         let method = line.first ?? "", path = line.count > 1 ? line[1].split(separator: "?").first.map(String.init) ?? "" : ""
         let parts = path.split(separator: "/", maxSplits: 2, omittingEmptySubsequences: false).map(String.init) // "", token, plik
+        if method == "GET", parts.count == 3, parts[2] == "diag", shares.contains(where: { $0.token == parts[1] }), line.count > 1 { Self.note(String(line[1])) }
         var status = "404 Not Found", type = "text/plain; charset=utf-8", body = Data("Ten kod QR jest nieaktualny. Pokaż nowy w aplikacji AR Architekt.".utf8), extra = ""
         if method == "GET" || method == "HEAD", parts.count == 3, let f = shares.first(where: { $0.token == parts[1] })?.files[parts[2]] ?? Self.engine(parts[2], known: shares.contains { $0.token == parts[1] }) {
             status = "200 OK"; type = f.type; body = f.data

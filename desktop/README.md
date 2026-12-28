@@ -35,6 +35,8 @@ Strona z kodu QR otwiera `src/ar.html` przez HTTPS: zatrzymany obraz z aparatu, 
 - `src/arfit.js` liczy położenie z rogów. Jedna klatka: odległość z podłogi, którą ocenia silnik. „Popraw” z innego miejsca: odległość wyliczona z dwóch widoków, niezależnie od podłogi.
 - Śledzenie ruchu: `@8thwall/engine-binary` 1.0.0 (Niantic Spatial, zamknięty kod, własna licencja). Nie jest w repo, pobiera go `npm ci`. Kopiujemy tylko `xr.js`, `xr-slam.js` i `LICENSE`, bez zmian.
 - **Licencja:** niedozwolone w płatnym produkcie, którego wartość wynika głównie z silnika; właściciel może ją wypowiedzieć z 5-dniowym terminem. Przed sprzedażą do sprawdzenia przez prawnika.
+- Drzwi są nakładane perspektywicznie dokładnie na rogi z ostatniej klatki (`doorMatrix`), a obraz zatrzymuje się dopiero, gdy telefon jest nieruchomy.
+- Dziennik prób (same liczby, bez obrazu): `~/Library/Logs/AR Architekt/proby.log`. `obiektyw` ≠ 1 oznacza, że silnik źle zna ogniskową. Usunąć przed wydaniem dla klientów.
 - Skala świata nie jest znana, więc drzwi są rozciągane do rogów. To nie jest pomiar.
 - HTTPS: tunel Cloudflare (`macos/Tunnel.swift`, `cloudflared` 2026.12.2, Apache 2.0). Startuje przy pierwszym kodzie QR i kończy się razem z aplikacją. Adres jest publiczny dla każdego, kto ma link; bez internetu zostaje adres w Wi-Fi, bez AR na żywo.
 - Darmowy tunel służy do testów (bez gwarancji działania). Dla klientów potrzebny będzie stały hosting.

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
-import { corners, fitOpening } from '../src/arfit.js';
+import { corners, doorMatrix, fitOpening, lensCheck, onRays } from '../src/arfit.js';
 
 let seed = 7; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647 - 0.5) * 2;
 const shot = (pos, look, truth, noise = 0) => {
@@ -33,4 +33,18 @@ test('niedokładny palec (ok. 2 px): błąd rzędu centymetrów', () => {
   }
   console.log(`# średni błąd najgorszego rogu: 1 klatka ${(s1 * 100).toFixed(1)} cm, 2 klatki ${(s2 * 100).toFixed(1)} cm`);
   assert.ok(s1 < 0.08 && s2 < 0.05);
+});
+
+test('zły obiektyw i dryf: drzwi i tak trafiają dokładnie w zaznaczone rogi', () => {
+  const t = T(-0.1), k = 1.12;
+  const bad = (s, d = 0) => { const m = s.view.slice(); m[12] += d; return { view: m, uv: s.uv.map(([x, y]) => [x * k, y * k]) }; };
+  const V = [bad(shot([0, 1.5, 0], [0.4, 1, -2.6], t)), bad(shot([1.3, 1.5, -0.2], [0.4, 1, -2.6], t), 0.08)];
+  const f = fitOpening(V), c = onRays(V[1], f.p), M = new THREE.Matrix4().fromArray(doorMatrix(c, f.p, 0.9, 2.1, 1)), view = new THREE.Matrix4().fromArray(V[1].view);
+  assert.ok(f.err > 0.003, 'sam prostokąt nie trafia');
+  [[-0.45, 2.1], [0.45, 2.1], [0.45, 0], [-0.45, 0]].forEach(([x, y], i) => {
+    const v = new THREE.Vector4(x, y, 0, 1).applyMatrix4(M).applyMatrix4(view);
+    assert.ok(Math.hypot(v.x / -v.z - V[1].uv[i][0], v.y / -v.z - V[1].uv[i][1]) < 1e-6);
+  });
+  const clean = [[0, 1.5, 0], [1.3, 1.5, -0.2], [-1.2, 1.4, 0.2]].map((p) => bad(shot(p, [0.4, 1, -2.6], T(0))));
+  assert.ok(Math.abs(lensCheck(clean) - k) < 0.03, `obiektyw ${lensCheck(clean)}`);
 });

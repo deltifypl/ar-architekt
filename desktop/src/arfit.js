@@ -71,3 +71,36 @@ export function fitOpening(views) {
   const last = V.at(-1), err = Math.max(...corners(best.p).map((q, i) => { const [x, y, z] = apply(last.view, q); return z < 0 ? Math.hypot(x / -z - last.uv[i][0], y / -z - last.uv[i][1]) : 1e9; }));
   return { p: best.p, err };
 }
+
+/**
+ * Rogi leżące dokładnie na wskazanych promieniach ostatniej klatki, na płaszczyźnie otworu p.
+ * Dzięki temu drzwi trafiają w zaznaczone punkty nawet przy błędach obiektywu i śledzenia.
+ */
+export function onRays({ view, uv }, p) {
+  const o = eye(view), n = [Math.sin(p[3]), 0, Math.cos(p[3])], C = corners(p);
+  const far = (p[0] - o[0]) * n[0] + (p[2] - o[2]) * n[2];
+  const out = uv.map((q) => { const d = dir(view, q), t = far / (d[0] * n[0] + d[2] * n[2]); return t > 0 && t < 60 ? o.map((x, k) => x + d[k] * t) : null; });
+  return out.every(Boolean) ? out : C;
+}
+/** Macierz 4×4 (kolumnami): front drzwi w×h (środek dołu w zerze, przód +Z) → cztery rogi c leżące w płaszczyźnie p. */
+export function doorMatrix(c, p, w, h, depth) {
+  const e1 = [Math.cos(p[3]), 0, -Math.sin(p[3])], n = [Math.sin(p[3]), 0, Math.cos(p[3])], o = [p[0], p[1], p[2]];
+  const src = [[-w / 2, h], [w / 2, h], [w / 2, 0], [-w / 2, 0]], A = [], b = [];
+  c.forEach((q, i) => {
+    const d = q.map((x, k) => x - o[k]), a = d[0] * e1[0] + d[2] * e1[2], y = d[1], [u, v] = src[i];
+    A.push([u, v, 1, 0, 0, 0, -u * a, -v * a], [0, 0, 0, u, v, 1, -u * y, -v * y]); b.push(a, y);
+  });
+  const H = solve(A, b); if (!H) return null;
+  const [h1, h2, h3, h4, h5, h6, h7, h8] = H;
+  const col = (x, y, z, k) => [e1[0] * x + n[0] * z + o[0] * k, y + o[1] * k, e1[2] * x + n[2] * z + o[2] * k, k];
+  return [...col(h1, h4, 0, h7), ...col(h2, h5, 0, h8), ...col(0, 0, depth, 0), ...col(h3, h6, 0, 1)];
+}
+/** Do diagnostyki: jaka poprawka ogniskowej najlepiej godzi klatki (1 = silnik zna obiektyw). */
+export function lensCheck(views) {
+  let best = [1, Infinity];
+  for (let k = 0.8; k <= 1.2501; k += 0.025) {
+    const V = views.map((v) => ({ ...v, uv: v.uv.map(([x, y]) => [x / k, y / k]) })), f = fitOpening(V);
+    if (f) { const c = cost(residuals(f.p, V.map((v) => ({ ...v, w: 1 })))); if (c < best[1]) best = [k, c]; }
+  }
+  return +best[0].toFixed(3);
+}
